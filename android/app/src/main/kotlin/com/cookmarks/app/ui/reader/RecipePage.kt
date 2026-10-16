@@ -80,15 +80,12 @@ fun RecipeContent(
             .padding(horizontal = 24.dp, vertical = 20.dp),
     ) {
         header()
-        if (recipe.yields != null || actions != null) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            ) {
-                recipe.yields?.let {
-                    MonoLabel("Yields · $it", modifier = Modifier.weight(1f))
-                }
-                actions?.invoke(this)
+        recipe.yields?.let {
+            MonoLabel("Serves · $it", modifier = Modifier.padding(bottom = 8.dp))
+        }
+        if (actions != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                actions.invoke(this)
             }
         }
         val hasDescription = !recipe.description.isNullOrBlank()
@@ -121,7 +118,6 @@ fun RecipeContent(
                         color = colors.ink,
                         modifier = Modifier.padding(vertical = 6.dp),
                     )
-                    if (i < recipe.ingredients_verbatim.lastIndex) HorizontalDivider(color = colors.line)
                 }
             }
         }

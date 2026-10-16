@@ -75,7 +75,6 @@ fun GameScreen(source: GameSource, onBack: () -> Unit) {
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.muted)
             }
-            MonoLabel(sourceLabel(source), colour = colors.faint)
         }
         HorizontalDivider(color = colors.line)
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -97,7 +96,7 @@ fun GameScreen(source: GameSource, onBack: () -> Unit) {
             }
         }
         MonoLabel(
-            "← dismiss  ·  favourite →",
+            "← Remove  ·  Favourite →",
             colour = colors.faint,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 10.dp),
         )

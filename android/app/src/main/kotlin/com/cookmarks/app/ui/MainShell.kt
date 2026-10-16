@@ -54,10 +54,9 @@ import com.cookmarks.app.ui.theme.CmTheme
 private data class Tab(val route: String, val label: String)
 
 private val Tabs = listOf(
+    Tab("home", "Home"),
     Tab("books", "Books"),
-    Tab("recipes", "Search"),
-    Tab("lists", "Lists"),
-    Tab("discover", "Discover"),
+    Tab("recipes", "Recipes"),
 )
 
 private fun gameRoute(source: GameSource): String = when (source) {
@@ -111,7 +110,7 @@ fun MainShell() {
                     ) {
                         Tabs.forEach { tab ->
                             val active = route == tab.route || route.startsWith("${tab.route}/") ||
-                                (tab.route == "recipes" && route.startsWith("recipe/")) ||
+                                (tab.route == "recipes" && (route.startsWith("recipe/") || route.startsWith("lists"))) ||
                                 (tab.route == "books" && route.startsWith("read/"))
                             Text(
                                 text = tab.label.uppercase(),
@@ -149,14 +148,30 @@ fun MainShell() {
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             NavHost(
                 navController = navController,
-                startDestination = "books",
+                startDestination = "home",
                 enterTransition = { fadeIn(tween(90)) },
                 exitTransition = { fadeOut(tween(90)) },
                 popEnterTransition = { fadeIn(tween(90)) },
                 popExitTransition = { fadeOut(tween(90)) },
             ) {
+                composable("home") {
+                    HomeScreen(
+                        onOpenBook = { navController.navigate("books/$it") },
+                        onOpenRecipe = { navController.navigate("recipe/$it?ctx=") },
+                        onDeck = { navController.navigate(gameRoute(GameSource.All)) },
+                        onQueue = { navController.navigate("books/queue") },
+                        onAccount = { navController.navigate("admin") },
+                    )
+                }
+                composable("books/queue") {
+                    ReadingQueueScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenBook = { navController.navigate("books/$it") },
+                    )
+                }
                 composable("books") {
                     BooksScreen(
+                        onOpenQueue = { navController.navigate("books/queue") },
                         onOpenBook = { navController.navigate("books/$it") },
                         onOpenAdmin = { navController.navigate("admin") { launchSingleTop = true } },
                     )
@@ -169,7 +184,6 @@ fun MainShell() {
                         onReadFrom = { start ->
                             navController.navigate("read/$bookId?start=${start ?: ""}")
                         },
-                        onDiscover = { title -> navController.navigate(gameRoute(GameSource.Book(bookId, title))) },
                     )
                 }
                 composable("read/{bookId}?start={start}") { entry ->
@@ -183,10 +197,10 @@ fun MainShell() {
                 }
                 composable("recipes") {
                     RecipesScreen(
+                        onOpenLists = { navController.navigate("lists") },
                         onOpenRecipe = { id, ids ->
                             navController.navigate("recipe/$id?ctx=${RecipeContexts.put(ids)}")
                         },
-                        onPlay = { source -> navController.navigate(gameRoute(source)) },
                     )
                 }
                 composable("recipe/{recipeId}?ctx={ctx}") { entry ->
@@ -220,7 +234,6 @@ fun MainShell() {
                         onReadFrom = { start ->
                             navController.navigate("read/$bookId?start=${start ?: ""}")
                         },
-                        onDiscover = { title -> navController.navigate(gameRoute(GameSource.Book(bookId, title))) },
                     )
                 }
                 composable("lists/{listId}") { entry ->

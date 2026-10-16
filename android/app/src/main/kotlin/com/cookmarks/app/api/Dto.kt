@@ -331,3 +331,26 @@ data class TaskRun(
     val created_at: String,
     val completed_at: String?,
 )
+
+@Serializable
+data class HomeData(
+    val continue_reading: List<ContinueBook>,
+    val book_of_the_day: HomeBook?,
+    val up_next: List<QueuedBook>,
+    val recently_read: List<RecentRecipe>,
+)
+
+@Serializable
+data class ContinueBook(
+    val id: String, val title: String, val author: String,
+    val mode: String, val fraction: Double, val resume_recipe_id: String?, val has_cover: Boolean,
+)
+
+@Serializable
+data class HomeBook(
+    val id: String, val title: String, val author: String,
+    val description: String, val recipe_count: Int, val has_cover: Boolean,
+)
+
+@Serializable
+data class RecentRecipe(val id: String, val name: String, val book_id: String, val book_title: String)

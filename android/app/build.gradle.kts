@@ -22,6 +22,7 @@ android {
 
     defaultConfig {
         applicationId = "com.cookmarks.app"
+        manifestPlaceholders["appLabel"] = "Cookmarks"
         minSdk = 34
         targetSdk = 36
         versionCode = 1
@@ -51,6 +52,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".wip"
+            versionNameSuffix = "-wip"
+            manifestPlaceholders["appLabel"] = "Cookmarks WIP"
+        }
         release {
             signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
         }

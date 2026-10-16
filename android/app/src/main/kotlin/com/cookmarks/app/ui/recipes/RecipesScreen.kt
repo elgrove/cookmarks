@@ -54,7 +54,6 @@ import com.cookmarks.app.ui.cleanTitle
 import com.cookmarks.app.ui.components.ErrorState
 import com.cookmarks.app.ui.components.MonoLabel
 import com.cookmarks.app.ui.components.rememberLoad
-import com.cookmarks.app.ui.discover.GameSource
 import com.cookmarks.app.ui.theme.CmTheme
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.random.Random
@@ -81,7 +80,7 @@ private object RecipesState {
 }
 
 @Composable
-fun RecipesScreen(onOpenRecipe: (String, List<String>) -> Unit, onPlay: (GameSource) -> Unit) {
+fun RecipesScreen(onOpenRecipe: (String, List<String>) -> Unit, onOpenLists: () -> Unit) {
     val colors = CmTheme.colors
     val scope = rememberCoroutineScope()
     val st = RecipesState
@@ -105,10 +104,10 @@ fun RecipesScreen(onOpenRecipe: (String, List<String>) -> Unit, onPlay: (GameSou
                 } else {
                     val r = Api.service.semanticSearch(st.query)
                     st.semanticUnavailable = !r.available
-                    st.items = r.items.map {
+                    st.items = r.items.filter { result -> st.selected.all { it in result.keywords } }.map {
                         RecipeSummary(it.id, it.name, it.book_id, it.book_title, it.book_author, it.keywords)
                     }
-                    st.total = r.total
+                    st.total = st.items.size
                 }
             } else {
                 st.seed = Random.nextInt(1_000_000)
@@ -143,7 +142,7 @@ fun RecipesScreen(onOpenRecipe: (String, List<String>) -> Unit, onPlay: (GameSou
                 )
                 if (st.query == forQuery && st.selected == forSelected && st.seed == forSeed) {
                     st.items = (st.items + r.items).distinctBy { it.id }
-                    st.total = r.total
+                    st.total = st.items.size
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -166,6 +165,15 @@ fun RecipesScreen(onOpenRecipe: (String, List<String>) -> Unit, onPlay: (GameSou
                     color = colors.ink,
                     modifier = Modifier.padding(bottom = 12.dp),
                 )
+                Text(
+                    "Use ✦ to search by meaning, such as a warm dinner with beans.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.muted,
+                )
+                Row {
+                    Text("Search", color = colors.clay, modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp))
+                    androidx.compose.material3.TextButton(onClick = onOpenLists) { Text("Your lists") }
+                }
                 OutlinedTextField(
                     value = st.query,
                     onValueChange = {
@@ -233,7 +241,7 @@ fun RecipesScreen(onOpenRecipe: (String, List<String>) -> Unit, onPlay: (GameSou
                 )
             }
         }
-        if (!st.semantic) {
+        run {
             item {
                 KeywordChips(
                     resting = restingKeywords?.getOrNull().orEmpty(),
@@ -277,21 +285,7 @@ fun RecipesScreen(onOpenRecipe: (String, List<String>) -> Unit, onPlay: (GameSou
                             colour = colors.faint,
                             modifier = Modifier.padding(vertical = 8.dp),
                         )
-                        MonoLabel(
-                            "Play in Discover \u2192",
-                            colour = colors.clayDeep,
-                            modifier = Modifier
-                                .clickable(
-                                    role = Role.Button,
-                                    onClickLabel = "Play in Discover",
-                                ) {
-                                    onPlay(
-                                        if (st.semantic) GameSource.Semantic(st.query)
-                                        else GameSource.Search(st.query, st.selected)
-                                    )
-                                }
-                                .padding(vertical = 8.dp),
-                        )
+
                     }
                 }
                 itemsIndexed(st.items, key = { _, r -> r.id }) { i, recipe ->
@@ -322,7 +316,7 @@ private fun KeywordChips(
 ) {
     val colors = CmTheme.colors
     val pool = facets.ifEmpty { resting }
-    val names = (selected + pool.map { it.name }).distinct().take(KEYWORD_REQUEST_LIMIT)
+    val names = (selected + pool.map { it.name }).distinct().take(8)
     if (names.isEmpty()) return
     val rows = balancedKeywordRows(names)
     Column(

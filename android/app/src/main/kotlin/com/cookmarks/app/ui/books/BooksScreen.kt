@@ -50,7 +50,7 @@ import com.cookmarks.app.ui.components.rememberLoad
 import com.cookmarks.app.ui.theme.CmTheme
 
 @Composable
-fun BooksScreen(onOpenBook: (String) -> Unit, onOpenAdmin: () -> Unit) {
+fun BooksScreen(onOpenBook: (String) -> Unit, onOpenAdmin: () -> Unit, onOpenQueue: () -> Unit) {
     val colors = CmTheme.colors
     var tick by remember { mutableIntStateOf(0) }
     val state by rememberLoad(tick) { Api.service.books() }
@@ -58,17 +58,25 @@ fun BooksScreen(onOpenBook: (String) -> Unit, onOpenAdmin: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf(BookSort.ADDED) }
 
+    var listView by rememberSaveable { mutableStateOf(false) }
+    var inProgress by rememberSaveable { mutableStateOf(false) }
+    var selectedKeywords by rememberSaveable { mutableStateOf(listOf<String>()) }
+
     Loaded(state, onRetry = { tick++ }) { books ->
         val queue = queueState?.getOrNull().orEmpty().reversed().map { it.id }
-        val shown = arrangeBooks(books, query, sort, queue)
+        val shown = arrangeBooks(books, query, sort, queue).filter { book ->
+            (!inProgress || (book.progress != null && book.progress > 0 && book.progress < 1)) &&
+                selectedKeywords.all { it in book.keywords }
+        }
+        val columns = if (listView) 1 else 2
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Fixed(columns),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(2) }) {
+            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(columns) }) {
                 Column {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -100,6 +108,24 @@ fun BooksScreen(onOpenBook: (String) -> Unit, onOpenAdmin: () -> Unit) {
                         ),
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.FilterChip(selected = inProgress, onClick = { inProgress = !inProgress }, label = { Text("In progress") })
+                        androidx.compose.material3.TextButton(onClick = { listView = !listView }) { Text(if (listView) "Grid" else "List") }
+                        androidx.compose.material3.TextButton(onClick = onOpenQueue) { Text("Queue") }
+                    }
+                    val keywords = books.flatMap { it.keywords }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }.take(6)
+                    keywords.chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { keyword ->
+                                androidx.compose.material3.FilterChip(
+                                    selected = keyword in selectedKeywords,
+                                    onClick = { selectedKeywords = if (keyword in selectedKeywords) selectedKeywords - keyword else selectedKeywords + keyword },
+                                    label = { Text(keyword, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(20.dp),
                         modifier = Modifier.padding(top = 12.dp),
@@ -123,7 +149,7 @@ fun BooksScreen(onOpenBook: (String) -> Unit, onOpenAdmin: () -> Unit) {
                 }
             }
             if (sort == BookSort.QUEUE && shown.isEmpty()) {
-                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(2) }) {
+                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(columns) }) {
                     Text(
                         text = "Nothing queued yet.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -133,7 +159,16 @@ fun BooksScreen(onOpenBook: (String) -> Unit, onOpenAdmin: () -> Unit) {
                 }
             }
             items(shown, key = { it.id }) { book ->
-                BookCard(book, onClick = { onOpenBook(book.id) })
+                if (listView) {
+                    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpenBook(book.id) }.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AsyncImage(Api.bookCoverThumbnailUrl(book.id), null, contentScale = ContentScale.Crop, modifier = Modifier.height(84.dp).aspectRatio(0.72f))
+                        Column(Modifier.weight(1f)) {
+                            Text(cleanTitle(book.title), style = MaterialTheme.typography.titleMedium)
+                            Text(book.author, style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+                            Text("${book.recipe_count} recipes", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                        }
+                    }
+                } else BookCard(book, onClick = { onOpenBook(book.id) })
             }
         }
     }
