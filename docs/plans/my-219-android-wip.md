@@ -34,9 +34,11 @@ Build: `ANDROID_HOME=/opt/android-sdk ./android/gradlew -p android :app:assemble
 - Hide reader controls while reading. A tap shows or hides the toolbar, with contents,
   text size, theme and progress.
 - Add favourite and list actions beside recognised recipe headings in EPUBs.
-- Offline downloads and sync need confirmation as an exception to desktop feature parity.
-  The proposed download includes the original book, extracted recipes and images.
-  Favourites, list changes and reading progress work offline and sync when connected.
+- Offline downloads and sync are the exception to desktop feature parity. Download
+  the original book, extracted recipes and images for use on planes and the Underground.
+  Downloaded content opens without a server connection, including after an app restart.
+  Favourites, list changes and reading progress are saved locally and sync when connected.
+  App restarts and interrupted connections must not lose pending changes.
 - The original book and extracted recipes advance one linked book progress value,
   as on desktop.
 
