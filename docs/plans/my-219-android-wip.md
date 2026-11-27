@@ -44,6 +44,8 @@ Build: `ANDROID_HOME=/opt/android-sdk ./android/gradlew -p android :app:assemble
   remain available when automatic queue downloads are disabled.
 - Download connection settings offer Wi-Fi only, mobile data only, or both, with
   Wi-Fi only as the default.
+- Keep downloaded books until they are manually removed, including after they leave
+  the reading queue or are marked as read.
 - The original book and extracted recipes advance one linked book progress value,
   as on desktop.
 
