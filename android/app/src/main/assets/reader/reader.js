@@ -84,13 +84,13 @@ function decorate(doc) {
         actions.setAttribute('aria-label', `Actions for ${recipe.name}`);
         const star = doc.createElement('button');
         star.type = 'button'; star.className = 'cm-action'; star.dataset.cmStar = recipe.id;
-        star.innerHTML = '<span class="cm-action-face"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.3.9-4.55 4.44 1.07 6.26L12 17.35l-5.62 2.95 1.07-6.26L2.9 9.6l6.3-.9Z"/></svg><span>Favourite</span></span>';
+        star.innerHTML = '<span class="cm-action-face"><svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.3.9-4.55 4.44 1.07 6.26L12 17.35l-5.62 2.95 1.07-6.26L2.9 9.6l6.3-.9Z"/></svg><span>Favourite</span></span>';
         star.setAttribute('aria-label', `${recipe.isFavourite ? 'Remove' : 'Save'} ${recipe.name} ${recipe.isFavourite ? 'from' : 'to'} favourites`);
         star.setAttribute('aria-pressed', String(recipe.isFavourite));
         star.addEventListener('click', e => { e.stopPropagation(); send({ type: 'favourite', id: recipe.id }); });
         const plus = doc.createElement('button');
         plus.type = 'button'; plus.className = 'cm-action';
-        plus.innerHTML = '<span class="cm-action-face"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h14M4 11h8M4 16h8M18 12v8M14 16h8"/></svg><span>List</span></span>';
+        plus.innerHTML = '<span class="cm-action-face"><svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h14M4 11h8M4 16h8M18 12v8M14 16h8"/></svg><span>List</span></span>';
         plus.setAttribute('aria-label', `Add ${recipe.name} to a list`);
         plus.addEventListener('click', e => { e.stopPropagation(); send({ type: 'lists', id: recipe.id }); });
         actions.append(star, plus);
