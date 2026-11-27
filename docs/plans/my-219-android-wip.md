@@ -14,7 +14,8 @@ Build: `ANDROID_HOME=/opt/android-sdk ./android/gradlew -p android :app:assemble
 - Home, Books and Recipes are the three main tabs.
 - Home uses `/api/home` for unfinished books, Book of the day, the queue and recently
   viewed recipes. Book rows open the book details.
-- Books has grid/list views, an in-progress filter and two rows of keyword filters.
+- Books has grid/list views and an in-progress filter. The grid adapts to the available
+  width with up to four columns and a minimum book width of 160 dp. List view has one column.
 - Recipe lists are reached from Recipes. The reading queue is reached from Books and Home.
 - Recipe search explains AI search above its controls. Both search modes show keyword
   controls. AI keyword selection filters the bounded semantic result set locally.
