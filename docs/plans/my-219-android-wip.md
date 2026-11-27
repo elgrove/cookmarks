@@ -48,8 +48,55 @@ Build: `ANDROID_HOME=/opt/android-sdk ./android/gradlew -p android :app:assemble
   the reading queue or are marked as read.
 - Open download management from a Downloads icon immediately to the left of the
   Settings icon in the Books page header. Give the icon the accessible label Downloads.
+- Use the same Settings cog and accessible label on every settings entry, including
+  Home. Replace the Home Account text action with the cog. Keep account and download
+  settings reachable through the same settings destination.
 - The original book and extracted recipes advance one linked book progress value,
   as on desktop.
+
+## Implementation architecture
+
+- Keep one Android app for phones and tablets. Continue in the WIP branch and package
+  while this interface is under review; do not create a separate tablet build.
+- Bundle the desktop Foliate/PDF.js reader engine inside an Android WebView. Share the
+  recipe matching and EPUB location logic with desktop. Keep navigation, download
+  management and settings in the native Android interface. Opening downloaded books
+  must not depend on loading the web app or reader assets from the server.
+- Use a Room database for account-specific metadata, recipes, lists, download status
+  and pending changes. Store downloaded book files and images in persistent app storage,
+  outside the temporary cache. Keep offline content separate between accounts.
+- Read available content from local storage immediately. Save offline actions and
+  their pending sync records in one local transaction. Use WorkManager for downloads
+  and sync that survive process termination. Retry when the server becomes reachable;
+  internet access alone does not prove a Tailscale connection to the server.
+- Apply the selected Wi-Fi/mobile/both download policy to the actual device connection,
+  including when Tailscale is active. Sync queue membership before scheduling new
+  automatic downloads, including queue additions made on desktop.
+- Download the original file, recipe data and images as one managed book download.
+  Mark it ready only when all required content is stored. Show progress, cancellation,
+  retry and manual removal. Preserve completed downloads across queue and read-state changes.
+- Sync explicit favourite and list membership states with operation IDs, rather than
+  replaying toggle requests. Server retries must not apply an action twice. Add shared
+  API support where required without changing existing desktop controls.
+- Preserve the desktop shared recipe anchor and compatible book locations. Reading
+  backwards does not reduce the furthest progress. Prevent delayed offline sync from
+  overwriting newer progress or an explicit server-side progress reset. Preserve exact
+  PDF page locations; link them to recipes only where a verified mapping exists.
+- Keep reader controls limited to desktop functions, with the agreed mobile layout,
+  gestures and offline support. Do not introduce manual bookmarks or in-book search.
+
+## Verification for the reader and downloads
+
+- Open downloaded EPUBs, PDFs and extracted recipes after restarting in flight mode.
+- Check offline favourites, list changes and linked reading progress, then reconnect
+  and confirm the same state on desktop. Repeat sync to check duplicate protection.
+- Check interrupted downloads, failed sync, account changes, connection settings and
+  queue downloads with automatic downloading both enabled and disabled.
+- Check manual removal and confirm queue removal or marking read retains the download.
+- Validate PDF locations and recipe mapping against real library files before relying
+  on them for linked progress. Do not infer recipe matches from page percentages.
+- Run Android build and unit tests plus backend/contract checks for changed APIs.
+  Device visual verification remains a separate explicit request.
 
 ## Remaining work
 
@@ -57,8 +104,8 @@ This build is for design iteration. It does not complete the 46-screen design or
 
 - Full EPUB/PDF reading, contents and reading settings are not implemented.
   The book action is labelled Read recipes or Continue recipes to show what it opens.
-- Choose the reader engine, download storage and sync conflict rules. Define progress
-  for books without extracted recipes and the mapping between PDF pages and recipes.
+- Implement and verify the reader, persistent downloads and sync described above.
+  Validate PDF progress and recipe mapping where the desktop has no existing mapping.
 - Home currently opens book details. Direct resume must respect the chosen reading mode.
 - Home's deck still uses the current unfiltered endpoint. Add Main/Side/Starter filtering
   on the server and on every refill before treating the Home deck as complete.
@@ -84,7 +131,8 @@ These rules replace the corresponding decorative patterns in the local DESIGN.md
 That file is ignored by Git and is absent from fresh worktrees. This tracked document
 keeps the Android review rules available to the next implementer.
 
-## Next planning step
+## Implementation scope
 
-Review this APK, settle the reader and offline decisions, then complete the implementation
-plan on MY-219. Keep the ticket in Backlog until the full plan is agreed.
+Build the reader, offline downloads, sync and settings/download entry changes described
+here. The other remaining work belongs to the broader MY-219 design and is outside this
+implementation scope. This plan does not mark the full ticket complete.
