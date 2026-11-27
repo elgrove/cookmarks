@@ -39,6 +39,7 @@ Build: `ANDROID_HOME=/opt/android-sdk ./android/gradlew -p android :app:assemble
   Downloaded content opens without a server connection, including after an app restart.
   Favourites, list changes and reading progress are saved locally and sync when connected.
   App restarts and interrupted connections must not lose pending changes.
+- Support manual book downloads and automatic downloads for books in the reading queue.
 - The original book and extracted recipes advance one linked book progress value,
   as on desktop.
 
