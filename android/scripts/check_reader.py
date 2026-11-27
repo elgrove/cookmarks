@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import zipfile
+from urllib.parse import urlparse, parse_qs
 
 
 from websockets.sync.client import connect
@@ -113,10 +114,13 @@ const timer = setInterval(async () => {
                     self.send_header("Content-Type", "text/javascript")
                     self.end_headers()
                     self.wfile.write(script.encode())
-                elif self.path == "/book":
+                elif urlparse(self.path).path == "/book":
                     data = fixtures[current["format"]]
                     request = self.headers.get("Range")
+                    query = parse_qs(urlparse(self.path).query)
                     start, end = 0, len(data) - 1
+                    if "start" in query:
+                        start, end = int(query["start"][0]), int(query["end"][0])
                     if request:
                         first, last = request.removeprefix("bytes=").split("-")
                         start, end = int(first), min(int(last), end)

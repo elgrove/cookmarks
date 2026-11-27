@@ -1,6 +1,8 @@
 import './foliate/view.js';
 import { makeBook } from './foliate/view.js';
 import { swipeDirection } from './gestures.js';
+import { makeBookFile } from './book-file.js';
+import { openPage, openInitialPage, validTarget } from './navigation.js';
 import { compare } from './foliate/epubcfi.js';
 import { buildRecipeIndex, matchHeading, normaliseTitle } from './match-core.js';
 
@@ -16,11 +18,13 @@ let moved = false, currentIndex = 0;
 const theme = () => dark ? { bg: '#16181c', ink: '#eceee7', accent: '#67c096' } : { bg: '#fafaf5', ink: '#1e2025', accent: '#1f6f50' };
 const toggleControls = () => document.body.classList.toggle('show-controls');
 const showError = error => { status.textContent = `Could not open this book. ${error.message ?? error}`; document.body.classList.add('show-controls'); };
+addEventListener('unhandledrejection', event => showError(event.reason));
+addEventListener('error', event => { if (event.message) showError(event.message); });
 const match = (node, index = recipes) => {
     if (node.closest('a') || node.querySelector('a[href]')) return null;
     const text = node.textContent?.trim() ?? '';
     if (text.length < 3 || text.length > 90) return null;
-    return /^H[1-6]$/.test(node.tagName) ? matchHeading(text, index) : index.get(normaliseTitle(text));
+    return node.matches('h1,h2,h3,h4,h5,h6') ? matchHeading(text, index) : index.get(normaliseTitle(text));
 };
 function bindGestures(doc) {
     let start;
@@ -48,10 +52,26 @@ function bindGestures(doc) {
 bindGestures(document);
 
 function decorate(doc) {
+    if (!doc.head) return;
     const colours = theme();
     let style = doc.querySelector('#cookmarks-style');
     if (!style) { style = doc.createElement('style'); style.id = 'cookmarks-style'; doc.head.append(style); }
-    style.textContent = `html,body{background:${colours.bg}!important;color:${colours.ink}!important}html{font-size:${scale * 100}%}body,p,li,h1,h2,h3,h4,h5,h6,span,div,td,th{color:${colours.ink}!important}${dark ? 'p,li,div,span{background-color:transparent!important}' : ''}p,li{line-height:1.6}.cm-action{font:inherit;display:inline-flex;align-items:center;justify-content:center;min-width:48px;min-height:48px;margin-inline-start:6px;border:1px solid ${colours.accent};background:${colours.bg};color:${colours.accent};cursor:pointer}`;
+    style.textContent = `
+        @font-face{font-family:CookmarksMono;src:url('${new URL('/fonts/ibm_plex_mono.ttf', location.href).href}')}
+        html,body{background:${colours.bg}!important;color:${colours.ink}!important}
+        html{font-size:${scale * 100}%}
+        body,p,li,h1,h2,h3,h4,h5,h6,span,div,td,th{color:${colours.ink}!important}
+        ${dark ? 'p,li,div,span{background-color:transparent!important}' : ''}
+        p,li{line-height:1.6}
+        .cm-actions{display:flex;align-items:center;gap:8px;margin:2px 0 8px;clear:both;line-height:1!important}
+        .cm-action{appearance:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:44px;min-height:44px;padding:6px 0;margin:0;border:0;background:transparent!important;color:${colours.accent}!important;font:400 10px/1 CookmarksMono,monospace;letter-spacing:.04em;text-transform:uppercase;cursor:pointer}
+        .cm-action .cm-action-face{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;box-sizing:border-box;padding:0 9px;border:1px solid ${dark ? '#3c4148' : '#c9c6b8'};background:${colours.bg}!important;color:${colours.accent}!important;white-space:nowrap}
+        .cm-action .cm-action-face span{color:inherit!important}
+        .cm-action svg{display:block;flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+        .cm-action[aria-pressed=true] .cm-action-face{border-color:${colours.accent};background:${dark ? '#213b31' : '#e6eee8'}!important}
+        .cm-action[aria-pressed=true] svg{fill:currentColor}
+        .cm-action:focus-visible{outline:none}.cm-action:focus-visible .cm-action-face{outline:2px solid ${colours.accent};outline-offset:2px}
+    `;
     // Fixed-layout pages preserve their original text scale and layout.
     if (view.isFixedLayout) return;
     for (const node of doc.querySelectorAll(candidates)) {
@@ -59,23 +79,33 @@ function decorate(doc) {
         const recipe = match(node);
         if (!recipe) continue;
         node.dataset.cmRecipe = recipe.id;
+        const actions = doc.createElement('span');
+        actions.className = 'cm-actions'; actions.setAttribute('role', 'group');
+        actions.setAttribute('aria-label', `Actions for ${recipe.name}`);
         const star = doc.createElement('button');
         star.type = 'button'; star.className = 'cm-action'; star.dataset.cmStar = recipe.id;
-        star.textContent = recipe.isFavourite ? '★' : '☆';
-        star.setAttribute('aria-label', `Favourite ${recipe.name}`);
+        star.innerHTML = '<span class="cm-action-face"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.3.9-4.55 4.44 1.07 6.26L12 17.35l-5.62 2.95 1.07-6.26L2.9 9.6l6.3-.9Z"/></svg><span>Favourite</span></span>';
+        star.setAttribute('aria-label', `${recipe.isFavourite ? 'Remove' : 'Save'} ${recipe.name} ${recipe.isFavourite ? 'from' : 'to'} favourites`);
         star.setAttribute('aria-pressed', String(recipe.isFavourite));
         star.addEventListener('click', e => { e.stopPropagation(); send({ type: 'favourite', id: recipe.id }); });
         const plus = doc.createElement('button');
-        plus.type = 'button'; plus.className = 'cm-action'; plus.textContent = '+';
+        plus.type = 'button'; plus.className = 'cm-action';
+        plus.innerHTML = '<span class="cm-action-face"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h14M4 11h8M4 16h8M18 12v8M14 16h8"/></svg><span>List</span></span>';
         plus.setAttribute('aria-label', `Add ${recipe.name} to a list`);
         plus.addEventListener('click', e => { e.stopPropagation(); send({ type: 'lists', id: recipe.id }); });
-        node.append(star, plus);
+        actions.append(star, plus);
+        // Keep the book's sibling positions stable for shared EPUB locations.
+        node.append(actions);
     }
 }
 window.setFavourite = (id, value) => {
     for (const recipe of recipes.values()) if (recipe.id === id) recipe.isFavourite = value;
     for (const doc of documents.values()) for (const button of doc.querySelectorAll('[data-cm-star]')) {
-        if (button.dataset.cmStar === id) { button.textContent = value ? '★' : '☆'; button.setAttribute('aria-pressed', String(value)); }
+        if (button.dataset.cmStar === id) {
+            button.setAttribute('aria-pressed', String(value));
+            const recipe = data.recipes.find(r => r.id === id);
+            button.setAttribute('aria-label', `${value ? 'Remove' : 'Save'} ${recipe?.name ?? 'recipe'} ${value ? 'from' : 'to'} favourites`);
+        }
     }
 };
 view.addEventListener('load', ({ detail: { doc, index } }) => {
@@ -134,6 +164,11 @@ async function findRecipe(id) {
     const recipe = data.recipes.find(r => r.id === id);
     if (!recipe) return null;
     const wanted = buildRecipeIndex([recipe]);
+    if (recipe.epub_cfi && validTarget(view, recipe.epub_cfi)) {
+        const { index } = view.resolveNavigation(recipe.epub_cfi);
+        const doc = await view.book.sections[index].createDocument?.();
+        if (doc && [...doc.querySelectorAll(candidates)].some(node => match(node, wanted))) return recipe.epub_cfi;
+    }
     for (const [index, section] of view.book.sections.entries()) {
         if (!section.createDocument) continue;
         const doc = await section.createDocument();
@@ -155,14 +190,7 @@ addEventListener('resize', applySettings);
 addEventListener('pagehide', report);
 try {
     document.querySelector('#title').textContent = data.book.title;
-    const file = data.book.has_epub ? new File([await (await fetch('/book')).blob()], 'book.epub') : {
-        name: 'book.pdf', size: data.size,
-        slice: (start, end) => ({ arrayBuffer: async () => {
-            const response = await fetch('/book', { headers: { Range: `bytes=${start}-${end - 1}` } });
-            if (!response.ok) throw new Error(`Could not read page (${response.status})`);
-            return response.arrayBuffer();
-        } }),
-    };
+    const file = makeBookFile(data.size, data.book.has_epub);
     const book = await makeBook(file);
     document.querySelector('#viewport').append(view);
     await view.open(book);
@@ -180,7 +208,10 @@ try {
             if (item.href !== undefined) {
                 const button = document.createElement('button'); button.textContent = item.label || 'Untitled';
                 button.style.paddingInlineStart = `${12 + depth * 16}px`;
-                button.onclick = async () => { document.querySelector('#toc').hidden = true; await view.goTo(item.href); };
+                button.onclick = async () => {
+                    document.querySelector('#toc').hidden = true;
+                    try { await openPage(view, item.href); } catch (error) { showError(error); }
+                };
                 tocList.append(button);
             }
             toc(item.subitems, depth + 1);
@@ -189,12 +220,14 @@ try {
     toc(view.book.toc);
     if (!tocList.children.length) tocList.textContent = 'No contents listed in this book.';
     let target = data.book.reading?.location ?? null;
+    if (target && !validTarget(view, target)) target = null;
     if (!view.isFixedLayout && data.book.reading?.anchor) {
+        status.textContent = 'Finding your reading position…';
         const anchor = await findRecipe(data.book.reading.anchor.id);
         if (anchor) { try { if (!target || compare(anchor, target) > 0) target = anchor; } catch { target = anchor; } }
     }
-    if (target) { try { await view.goTo(target); } catch { await view.next(); } }
-    else await view.next();
+    status.textContent = 'Opening your page…';
+    await openInitialPage(view, target);
     ready = true; status.textContent = '';
     document.querySelector('#smaller').hidden = view.isFixedLayout;
     document.querySelector('#larger').hidden = view.isFixedLayout;

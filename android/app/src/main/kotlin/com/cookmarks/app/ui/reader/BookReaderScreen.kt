@@ -2,8 +2,11 @@ package com.cookmarks.app.ui.reader
 
 import android.annotation.SuppressLint
 import android.graphics.Color
+import android.view.ViewGroup
+import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceError
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -71,11 +74,7 @@ fun BookReaderScreen(bookId: String, onBack: () -> Unit) {
             val recipes = Api.service.recipeIndex(bookId)
             val file = OfflineStore.binaryFile("/api/books/$bookId/file", account)
             val size = if (file.isFile) file.length() else {
-                Api.client.newCall(Request.Builder().url("${Api.serverUrl}/api/books/$bookId/file").build())
-                    .execute().use { response ->
-                        check(response.isSuccessful) { "Could not fetch book (${response.code})" }
-                        response.body?.contentLength() ?: 0L
-                    }
+                probeBookSize(bookId)
             }
             check(size > 0) { "Book file is unavailable. Download it before travelling." }
             ReaderData(book, recipes, size, OfflineStore.twoPages, dark)
@@ -87,6 +86,11 @@ fun BookReaderScreen(bookId: String, onBack: () -> Unit) {
                 modifier = Modifier.fillMaxSize(),
                 factory = { context ->
                     WebView(context).apply {
+                        // WRAP_CONTENT makes WebView use a zero-height CSS viewport,
+                        // even when Compose measures its native view to full height.
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
                         webView = this
                         setBackgroundColor(if (dark) Color.rgb(22, 24, 28) else Color.rgb(250, 250, 245))
                         settings.javaScriptEnabled = true
@@ -153,16 +157,38 @@ fun BookReaderScreen(bookId: String, onBack: () -> Unit) {
     }
 }
 
+internal fun probeBookSize(bookId: String): Long =
+    Api.client.newCall(Request.Builder().url("${Api.serverUrl}/api/books/$bookId/file")
+        .header("Range", "bytes=0-0").build()).execute().use { response ->
+        check(response.isSuccessful) { "Could not fetch book (${response.code})" }
+        if (response.code == 206) response.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: 0L
+        else response.body?.contentLength() ?: 0L
+    }
+
 internal class LocalReaderClient(
     private val context: android.content.Context, private val bookId: String, private val account: String,
 ) : WebViewClient() {
+    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+        Log.w("BookReader", "Could not load ${request.url.path}: ${error.errorCode} ${error.description}")
+    }
+
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
         request.isForMainFrame && request.url.toString() != "https://cookmarks.local/reader/index.html"
 
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
         if (OfflineStore.account.value != account || request.url.host != "cookmarks.local") return missing()
         val path = request.url.path ?: return missing()
-        if (path == "/book") return serveBook(request.requestHeaders.entries.firstOrNull { it.key.equals("Range", true) }?.value)
+        if (path == "/book") {
+            val start = request.url.getQueryParameter("start")
+            val end = request.url.getQueryParameter("end")
+            if (start != null || end != null) {
+                val first = start?.toLongOrNull() ?: return missing()
+                val last = end?.toLongOrNull() ?: return missing()
+                if (first < 0 || last < first || last - first >= 256 * 1024) return missing()
+                return serveBook("bytes=$first-$last", chunk = true)
+            }
+            return serveBook(request.requestHeaders.entries.firstOrNull { it.key.equals("Range", true) }?.value)
+        }
         val asset = when {
             path.startsWith("/reader/") || path.startsWith("/pdfjs/") || path.startsWith("/fonts/") -> path.removePrefix("/")
             else -> return missing()
@@ -174,7 +200,7 @@ internal class LocalReaderClient(
         } catch (_: java.io.IOException) { missing() }
     }
 
-    internal fun serveBook(range: String?): WebResourceResponse {
+    internal fun serveBook(range: String?, chunk: Boolean = false): WebResourceResponse {
         if (OfflineStore.account.value != account) return missing()
         val file = OfflineStore.binaryFile("/api/books/$bookId/file", account)
         return try {
@@ -204,16 +230,22 @@ internal class LocalReaderClient(
                     override fun close() = handle.close()
                 }
                 val headers = mutableMapOf("Content-Length" to length.toString(), "Accept-Ranges" to "bytes")
-                if (parsed != null) headers["Content-Range"] = "bytes $start-$end/$size"
-                WebResourceResponse("application/octet-stream", null, if (parsed == null) 200 else 206,
-                    if (parsed == null) "OK" else "Partial Content", headers, input)
+                if (parsed != null && !chunk) headers["Content-Range"] = "bytes $start-$end/$size"
+                val partial = parsed != null && !chunk
+                WebResourceResponse("application/octet-stream", null, if (partial) 206 else 200,
+                    if (partial) "Partial Content" else "OK", headers, input)
             } else {
                 val builder = Request.Builder().url("${Api.serverUrl}/api/books/$bookId/file")
                 range?.let { builder.header("Range", it) }
                 val response = Api.client.newCall(builder.build()).execute()
                 if (!response.isSuccessful || response.body == null) { response.close(); return missing() }
+                if (chunk && response.code != 206) {
+                    response.close()
+                    return WebResourceResponse("text/plain", "utf-8", 416, "Range Not Satisfiable", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+                }
+                val headers = response.headers.toMap().filterKeys { !chunk || !it.equals("Content-Range", true) }
                 WebResourceResponse(response.header("Content-Type") ?: "application/octet-stream", null,
-                    response.code, response.message.ifEmpty { "OK" }, response.headers.toMap(),
+                    if (chunk) 200 else response.code, if (chunk) "OK" else response.message.ifEmpty { "OK" }, headers,
                     object : FilterInputStream(response.body!!.byteStream()) {
                         override fun close() { super.close(); response.close() }
                     })

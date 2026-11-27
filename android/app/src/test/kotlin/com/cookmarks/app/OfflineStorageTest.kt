@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import com.cookmarks.app.ui.reader.LocalReaderClient
+import com.cookmarks.app.ui.reader.probeBookSize
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.ListenableWorker
 import okhttp3.mockwebserver.MockResponse
@@ -66,6 +67,39 @@ class OfflineStorageTest {
         OfflineStore.db.close()
         application.deleteDatabase("offline.db")
         server.shutdown()
+    }
+
+    @Test fun reader_probes_size_with_one_byte_instead_of_fetching_the_book() {
+        server.enqueue(MockResponse().setResponseCode(206)
+            .setHeader("Content-Range", "bytes 0-0/125829120").setBody("P"))
+        assertEquals(125829120L, probeBookSize(bookId))
+        assertEquals("bytes=0-0", server.takeRequest().getHeader("Range"))
+    }
+
+    @Test fun reader_chunk_starts_its_stream_at_zero_for_webview() {
+        val file = OfflineStore.binaryFile("/api/books/$bookId/file", account)
+        file.writeBytes(ByteArray(1024) { (it % 251).toByte() })
+        val response = LocalReaderClient(application, bookId, account).serveBook("bytes=600-700", chunk = true)
+        assertEquals(200, response.statusCode)
+        assertNull(response.responseHeaders["Content-Range"])
+        assertArrayEquals(ByteArray(101) { ((600 + it) % 251).toByte() }, response.data.use { it.readBytes() })
+    }
+
+    @Test fun reader_does_not_download_a_full_remote_file_when_ranges_are_ignored() {
+        server.enqueue(MockResponse().setBody("a server that ignores ranges"))
+        val response = LocalReaderClient(application, bookId, account).serveBook("bytes=600-700", chunk = true)
+        assertEquals(416, response.statusCode)
+        assertEquals("bytes=600-700", server.takeRequest().getHeader("Range"))
+    }
+
+    @Test fun reader_proxies_remote_ranges_as_complete_local_chunks() {
+        server.enqueue(MockResponse().setResponseCode(206)
+            .setHeader("Content-Range", "bytes 600-700/1024").setBody("x".repeat(101)))
+        val response = LocalReaderClient(application, bookId, account).serveBook("bytes=600-700", chunk = true)
+        assertEquals(200, response.statusCode)
+        assertNull(response.responseHeaders.keys.firstOrNull { it.equals("Content-Range", true) })
+        assertEquals(101, response.data.use { it.readBytes().size })
+        assertEquals("bytes=600-700", server.takeRequest().getHeader("Range"))
     }
 
     @Test fun favourite_changes_are_durable_and_coalesced_without_network() = runBlocking(Dispatchers.IO) {

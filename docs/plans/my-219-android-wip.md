@@ -64,6 +64,17 @@ Build: `ANDROID_HOME=/opt/android-sdk ./android/gradlew -p android :app:assemble
   recipe matching and EPUB location logic with desktop. Keep navigation, download
   management and settings in the native Android interface. Opening downloaded books
   must not depend on loading the web app or reader assets from the server.
+- Give the native WebView a full-screen layout and an explicit HTML page height.
+  Read EPUB and PDF source files in 256 KiB blocks from local storage or HTTP ranges,
+  with a 2 MiB source cache. Do not copy a whole EPUB into a WebView Blob. Use local
+  chunk URLs so WebView does not apply a range offset twice. Check that a page loaded
+  and fall back to the first readable page when a saved position is invalid.
+- Supply the JavaScript encoding and collection helpers required by PDF.js on Android.
+  Apply the same compatibility code to its main module and worker in the generated
+  Android assets. Keep the shared desktop vendor files unchanged.
+- Put Favourite and List actions in a compact row below matched recipe titles. Use
+  small outlined icons, mono labels, 30 px button faces and 44 px touch targets.
+  Keep the original heading siblings in place so shared EPUB locations stay stable.
 - Use a Room database for account-specific metadata, recipes, lists, download status
   and pending changes. Store downloaded book files and images in persistent app storage,
   outside the temporary cache. Keep offline content separate between accounts.
@@ -99,6 +110,9 @@ Build: `ANDROID_HOME=/opt/android-sdk ./android/gradlew -p android :app:assemble
   on them for linked progress. Do not infer recipe matches from page percentages.
 - Run Android build and unit tests plus backend/contract checks for changed APIs.
   Device visual verification remains a separate explicit request.
+- Run `:app:connectedDebugAndroidTest` on an emulator for the native reader screen.
+  Check a full-height page area, page movement and recovery from a stale saved position.
+  The `android/scripts/check_reader.py` check also opens packaged EPUB and PDF fixtures.
 
 ## Remaining work
 
