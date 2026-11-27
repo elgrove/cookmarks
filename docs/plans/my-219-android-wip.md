@@ -26,14 +26,17 @@ Build: `ANDROID_HOME=/opt/android-sdk ./android/gradlew -p android :app:assemble
 
 ## Reader requirements
 
+- The desktop web UI is the reference for reader functions. Keep automatic resume;
+  manual bookmarks, highlights, notes and in-book search are outside the desktop feature set.
 - Offer a choice between the original EPUB/PDF book and its extracted recipes.
 - Both formats use swipe page turns. Landscape defaults to two pages, with a setting
-  to choose one page.
+  to choose one page. PDF pages fit the screen; pinch zoom is out of scope.
 - Hide reader controls while reading. A tap shows or hides the toolbar, with contents,
-  search, reading settings and progress.
+  text size, theme and progress.
 - Add favourite and list actions beside recognised recipe headings in EPUBs.
-- Download the original book, extracted recipes and images for offline reading.
-- Favourites, list changes and reading progress work offline and sync when connected.
+- Offline downloads and sync need confirmation as an exception to desktop feature parity.
+  The proposed download includes the original book, extracted recipes and images.
+  Favourites, list changes and reading progress work offline and sync when connected.
 - The original book and extracted recipes advance one linked book progress value,
   as on desktop.
 
@@ -41,7 +44,7 @@ Build: `ANDROID_HOME=/opt/android-sdk ./android/gradlew -p android :app:assemble
 
 This build is for design iteration. It does not complete the 46-screen design or the ticket.
 
-- Full EPUB/PDF reading, contents, PDF zoom and reading settings are not implemented.
+- Full EPUB/PDF reading, contents and reading settings are not implemented.
   The book action is labelled Read recipes or Continue recipes to show what it opens.
 - Choose the reader engine, download storage and sync conflict rules. Define progress
   for books without extracted recipes and the mapping between PDF pages and recipes.
