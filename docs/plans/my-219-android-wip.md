@@ -20,8 +20,22 @@ Build: `ANDROID_HOME=/opt/android-sdk ./android/gradlew -p android :app:assemble
 - Recipe search explains AI search above its controls. Both search modes show keyword
   controls. AI keyword selection filters the bounded semantic result set locally.
 - Books and search do not offer the random deck. Home opens the existing random deck.
+- Deck swipe distance is capped at 72 dp, independent of tablet width.
 - Book controls sit beside the extracted-recipe action. Recipe index numbers are removed.
 - Recipe content has fewer divider lines. Yield text and actions have separate rows.
+
+## Reader requirements
+
+- Offer a choice between the original EPUB/PDF book and its extracted recipes.
+- Both formats use swipe page turns. Landscape defaults to two pages, with a setting
+  to choose one page.
+- Hide reader controls while reading. A tap shows or hides the toolbar, with contents,
+  search, reading settings and progress.
+- Add favourite and list actions beside recognised recipe headings in EPUBs.
+- Download the original book, extracted recipes and images for offline reading.
+- Favourites, list changes and reading progress work offline and sync when connected.
+- The original book and extracted recipes advance one linked book progress value,
+  as on desktop.
 
 ## Remaining work
 
@@ -29,7 +43,8 @@ This build is for design iteration. It does not complete the 46-screen design or
 
 - Full EPUB/PDF reading, contents, PDF zoom and reading settings are not implemented.
   The book action is labelled Read recipes or Continue recipes to show what it opens.
-- Reader architecture, offline support and the shared progress model need decisions.
+- Choose the reader engine, download storage and sync conflict rules. Define progress
+  for books without extracted recipes and the mapping between PDF pages and recipes.
 - Home currently opens book details. Direct resume must respect the chosen reading mode.
 - Home's deck still uses the current unfiltered endpoint. Add Main/Side/Starter filtering
   on the server and on every refill before treating the Home deck as complete.

@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -143,7 +144,7 @@ private fun PlayCard(
     val onTop = depth == 0
     val scope = rememberCoroutineScope()
     val offsetX = remember { Animatable(0f) }
-    val threshold = width * 0.35f
+    val threshold = minOf(width * 0.35f, with(LocalDensity.current) { 72.dp.toPx() })
     var settled by remember { mutableStateOf(false) }
 
     val dragModifier = if (onTop) {
