@@ -42,6 +42,8 @@ Build: `ANDROID_HOME=/opt/android-sdk ./android/gradlew -p android :app:assemble
 - Support manual book downloads and automatic downloads for books in the reading queue.
   Automatic queue downloads have a device setting, enabled by default. Manual downloads
   remain available when automatic queue downloads are disabled.
+- Download connection settings offer Wi-Fi only, mobile data only, or both, with
+  Wi-Fi only as the default.
 - The original book and extracted recipes advance one linked book progress value,
   as on desktop.
 
