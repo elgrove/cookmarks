@@ -37,6 +37,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.cookmarks.app.ui.admin.AdminScreen
+import com.cookmarks.app.ui.downloads.DownloadsScreen
+import com.cookmarks.app.ui.reader.BookReaderScreen
+import com.cookmarks.app.offline.OfflineStore
 import com.cookmarks.app.ui.books.BookDetailScreen
 import com.cookmarks.app.ui.books.BooksScreen
 import com.cookmarks.app.ui.discover.DiscoverScreen
@@ -73,9 +76,11 @@ fun MainShell() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route ?: "books"
-    val immersive = route.startsWith("read/") || route.startsWith("read-list/") ||
+    val immersive = route.startsWith("book-read/") || route.startsWith("read/") || route.startsWith("read-list/") ||
         route.startsWith("discover/play")
     val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { OfflineStore.schedule(resetBackoff = true) } }
 
     LaunchedEffect(Unit) {
         Feedback.messages.collect { message ->
@@ -163,6 +168,17 @@ fun MainShell() {
                         onAccount = { navController.navigate("admin") },
                     )
                 }
+                composable("books/downloads") {
+                    DownloadsScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenBook = { navController.navigate("books/$it") },
+                        onSettings = { navController.navigate("admin") },
+                    )
+                }
+                composable("book-read/{bookId}") { entry ->
+                    val id = entry.arguments?.getString("bookId") ?: return@composable
+                    BookReaderScreen(id, onBack = { navController.popBackStack() })
+                }
                 composable("books/queue") {
                     ReadingQueueScreen(
                         onBack = { navController.popBackStack() },
@@ -172,6 +188,7 @@ fun MainShell() {
                 composable("books") {
                     BooksScreen(
                         onOpenQueue = { navController.navigate("books/queue") },
+                        onDownloads = { navController.navigate("books/downloads") },
                         onOpenBook = { navController.navigate("books/$it") },
                         onOpenAdmin = { navController.navigate("admin") { launchSingleTop = true } },
                     )
@@ -181,6 +198,7 @@ fun MainShell() {
                     BookDetailScreen(
                         bookId = bookId,
                         onBack = { navController.popBackStack() },
+                        onReadBook = { navController.navigate("book-read/$bookId") },
                         onReadFrom = { start ->
                             navController.navigate("read/$bookId?start=${start ?: ""}")
                         },
@@ -231,6 +249,7 @@ fun MainShell() {
                     BookDetailScreen(
                         bookId = bookId,
                         onBack = { navController.popBackStack() },
+                        onReadBook = { navController.navigate("book-read/$bookId") },
                         onReadFrom = { start ->
                             navController.navigate("read/$bookId?start=${start ?: ""}")
                         },

@@ -6,7 +6,18 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    kotlin("kapt")
 }
+
+val readerAssets by tasks.registering(Sync::class) {
+    into(layout.buildDirectory.dir("generated/readerAssets"))
+    from(rootProject.file("../frontend/src/lib/vendor/foliate-js")) { into("reader/foliate") }
+    from(rootProject.file("../frontend/src/lib/reader/match-core.js")) { into("reader") }
+    from("src/main/res/font") { include("space_grotesk.ttf", "ibm_plex_mono.ttf"); into("fonts") }
+    from(rootProject.file("../frontend/static/pdfjs")) { into("pdfjs") }
+}
+android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/readerAssets"))
+tasks.named("preBuild").configure { dependsOn(readerAssets) }
 
 val localProperties = Properties().apply {
     val file = rootProject.file("local.properties")
@@ -75,6 +86,10 @@ kotlin {
 }
 
 dependencies {
+    implementation("androidx.room:room-runtime:2.7.1")
+    implementation("androidx.room:room-ktx:2.7.1")
+    kapt("androidx.room:room-compiler:2.7.1")
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
@@ -88,4 +103,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.coil.compose)
     testImplementation(libs.junit)
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.work:work-testing:2.10.1")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }

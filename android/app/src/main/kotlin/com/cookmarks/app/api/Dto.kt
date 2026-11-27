@@ -153,6 +153,7 @@ data class BookDetail(
     val recipe_count: Int,
     val has_cover: Boolean,
     val has_epub: Boolean,
+    val has_pdf: Boolean = false,
     val added: String?,
     val keywords: List<String>,
     val recipes: List<RecipeRow>,

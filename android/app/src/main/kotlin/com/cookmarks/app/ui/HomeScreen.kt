@@ -10,11 +10,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import com.cookmarks.app.offline.OfflineStore
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -43,14 +49,15 @@ fun HomeScreen(
     onAccount: () -> Unit,
 ) {
     var tick by remember { mutableIntStateOf(0) }
-    val state by rememberLoad(tick) { Api.service.home() }
+    val revision by OfflineStore.revision.collectAsState()
+    val state by rememberLoad(tick, revision) { Api.service.home() }
     val colours = CmTheme.colors
     Loaded(state, onRetry = { tick++ }) { home ->
         LazyColumn(contentPadding = PaddingValues(20.dp), modifier = Modifier.fillMaxSize()) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("COOKMARKS", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    TextButton(onClick = onAccount) { Text("Account") }
+                    IconButton(onClick = onAccount) { Icon(Icons.Filled.Settings, "Settings") }
                 }
                 Text("Continue reading", style = MaterialTheme.typography.headlineMedium)
             }

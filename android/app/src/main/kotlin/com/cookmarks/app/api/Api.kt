@@ -1,5 +1,7 @@
 package com.cookmarks.app.api
 
+import com.cookmarks.app.offline.OfflineStore
+import com.cookmarks.app.offline.OfflineService
 import android.content.Context
 import android.content.SharedPreferences
 import com.cookmarks.app.BuildConfig
@@ -48,6 +50,12 @@ object Api {
     }
 
     val loggedIn = MutableStateFlow(false)
+    val needsLogin = MutableStateFlow(false)
+    var serverUrl: String = BuildConfig.BASE_URL
+        private set
+
+    lateinit var remote: CookmarksService
+        private set
 
     lateinit var cookieJar: SessionCookieJar
         private set
@@ -58,9 +66,11 @@ object Api {
     lateinit var service: CookmarksService
         private set
 
-    fun init(context: Context) {
+    fun init(context: Context, baseUrl: String = BuildConfig.BASE_URL) {
+        serverUrl = baseUrl.trimEnd('/')
         cookieJar = SessionCookieJar(context.getSharedPreferences("session", Context.MODE_PRIVATE))
         client = OkHttpClient.Builder()
+            .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
             .cache(Cache(context.cacheDir.resolve("http"), 20L * 1024 * 1024))
             .cookieJar(cookieJar)
             .addInterceptor { chain ->
@@ -68,23 +78,25 @@ object Api {
                 val isLogin = chain.request().url.encodedPath.endsWith("/auth/login")
                 if (response.code == 401 && !isLogin) {
                     cookieJar.clear()
-                    loggedIn.value = false
+                    needsLogin.value = true
+                    if (!OfflineStore.canOpenOffline()) loggedIn.value = false
                 }
                 response
             }
             .build()
-        service = Retrofit.Builder()
-            .baseUrl(BuildConfig.BASE_URL + "/")
+        remote = Retrofit.Builder()
+            .baseUrl(baseUrl.trimEnd('/') + "/")
             .client(client)
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
             .create(CookmarksService::class.java)
-        loggedIn.value = cookieJar.hasSession()
+        service = OfflineService(remote)
+        loggedIn.value = cookieJar.hasSession() || OfflineStore.canOpenOffline()
     }
 
-    fun bookCoverUrl(bookId: String): String = "${BuildConfig.BASE_URL}/api/books/$bookId/cover"
-    fun bookCoverThumbnailUrl(bookId: String): String = "${BuildConfig.BASE_URL}/api/books/$bookId/cover/thumbnail"
+    fun bookCoverUrl(bookId: String): String = OfflineStore.imageUrl("/api/books/$bookId/cover/thumbnail")
+    fun bookCoverThumbnailUrl(bookId: String): String = OfflineStore.imageUrl("/api/books/$bookId/cover/thumbnail")
 
-    fun recipeImageUrl(recipeId: String): String = "${BuildConfig.BASE_URL}/api/recipes/$recipeId/image"
-    fun recipeImageThumbnailUrl(recipeId: String): String = "${BuildConfig.BASE_URL}/api/recipes/$recipeId/image/thumbnail"
+    fun recipeImageUrl(recipeId: String): String = OfflineStore.imageUrl("/api/recipes/$recipeId/image/thumbnail")
+    fun recipeImageThumbnailUrl(recipeId: String): String = OfflineStore.imageUrl("/api/recipes/$recipeId/image/thumbnail")
 }

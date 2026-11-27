@@ -71,6 +71,7 @@ fun BookDetailScreen(
     bookId: String,
     onBack: () -> Unit,
     onReadFrom: (String?) -> Unit,
+    onReadBook: () -> Unit,
 ) {
     var tick by remember { mutableIntStateOf(0) }
     val state by rememberLoad(bookId, tick) {
@@ -79,7 +80,7 @@ fun BookDetailScreen(
         detail to index
     }
     Loaded(state, onRetry = { tick++ }) { (detail, index) ->
-        BookDetailContent(detail, index, onBack, onReadFrom)
+        BookDetailContent(detail, index, onBack, onReadFrom, onReadBook)
     }
 }
 
@@ -89,11 +90,28 @@ private fun BookDetailContent(
     index: List<RecipeIndexEntry>,
     onBack: () -> Unit,
     onReadFrom: (String?) -> Unit,
+    onReadBook: () -> Unit,
 ) {
+    var readingChoice by remember { mutableStateOf(false) }
     val colors = CmTheme.colors
     val scope = rememberCoroutineScope()
     val description = remember(detail.description) {
         Html.fromHtml(detail.description, Html.FROM_HTML_MODE_COMPACT).toString().trim()
+    }
+
+    if (readingChoice) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { readingChoice = false },
+            title = { Text("Read ${cleanTitle(detail.title)}") },
+            text = { Column {
+                androidx.compose.material3.TextButton(onClick = { readingChoice = false; onReadBook() }, enabled = detail.has_epub || detail.has_pdf) { Text("Original book") }
+                androidx.compose.material3.TextButton(onClick = {
+                    readingChoice = false
+                    onReadFrom(detail.resume_recipe?.id)
+                }, enabled = index.isNotEmpty()) { Text("Extracted recipes") }
+            } },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { readingChoice = false }) { Text("Cancel") } },
+        )
     }
 
     var isQueued by remember(detail.id, detail.queued) { mutableStateOf(detail.queued) }
@@ -181,6 +199,9 @@ private fun BookDetailContent(
                 )
             }
         }
+        item {
+            com.cookmarks.app.ui.downloads.BookDownloadAction(detail.id, cleanTitle(detail.title))
+        }
         run {
             val resume = detail.resume_recipe
             item {
@@ -192,16 +213,15 @@ private fun BookDetailContent(
                 ) {
                     Button(
                         onClick = {
-                            val startId = if (readingState == null || isFinished) null else resume?.id
-                            onReadFrom(startId)
+                            readingChoice = true
                         },
                         shape = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 0.dp, bottomEnd = 0.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = colors.clay),
-                        enabled = index.isNotEmpty(),
+                        enabled = index.isNotEmpty() || detail.has_epub || detail.has_pdf,
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(
-                            text = if (readingState == null || isFinished) "Read recipes" else "Continue recipes",
+                            text = if (readingState == null || isFinished) "Read" else "Continue reading",
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

@@ -23,6 +23,8 @@ Build: `ANDROID_HOME=/opt/android-sdk ./android/gradlew -p android :app:assemble
 - Deck swipe distance is capped at 72 dp, independent of tablet width.
 - Book controls sit beside the extracted-recipe action. Recipe index numbers are removed.
 - Recipe content has fewer divider lines. Yield text and actions have separate rows.
+- Original EPUB/PDF reading, reading-mode choice, offline downloads and persistent sync
+  are available. Books has a Downloads icon beside Settings; Home uses the same cog.
 
 ## Reader requirements
 
@@ -102,11 +104,9 @@ Build: `ANDROID_HOME=/opt/android-sdk ./android/gradlew -p android :app:assemble
 
 This build is for design iteration. It does not complete the 46-screen design or the ticket.
 
-- Full EPUB/PDF reading, contents and reading settings are not implemented.
-  The book action is labelled Read recipes or Continue recipes to show what it opens.
-- Implement and verify the reader, persistent downloads and sync described above.
-  Validate PDF progress and recipe mapping where the desktop has no existing mapping.
-- Home currently opens book details. Direct resume must respect the chosen reading mode.
+- Review the reader, downloads and sync on a device. PDF page locations are preserved;
+  recipe links require a verified source mapping, as on desktop.
+- Home opens book details, where the reader offers the choice of reading mode.
 - Home's deck still uses the current unfiltered endpoint. Add Main/Side/Starter filtering
   on the server and on every refill before treating the Home deck as complete.
 - Assistant screens and the sparkle entry are not implemented. Coordinate MY-161/MY-217.

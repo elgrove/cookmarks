@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
+import com.cookmarks.app.ui.components.DownloadIcon
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +27,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import com.cookmarks.app.offline.OfflineStore
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,10 +55,11 @@ import com.cookmarks.app.ui.components.rememberLoad
 import com.cookmarks.app.ui.theme.CmTheme
 
 @Composable
-fun BooksScreen(onOpenBook: (String) -> Unit, onOpenAdmin: () -> Unit, onOpenQueue: () -> Unit) {
+fun BooksScreen(onOpenBook: (String) -> Unit, onOpenAdmin: () -> Unit, onOpenQueue: () -> Unit, onDownloads: () -> Unit) {
     val colors = CmTheme.colors
     var tick by remember { mutableIntStateOf(0) }
-    val state by rememberLoad(tick) { Api.service.books() }
+    val revision by OfflineStore.revision.collectAsState()
+    val state by rememberLoad(tick, revision) { Api.service.books() }
     val queueState by rememberLoad(tick) { Api.service.readingQueue() }
     var query by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf(BookSort.ADDED) }
@@ -96,10 +100,13 @@ fun BooksScreen(onOpenBook: (String) -> Unit, onOpenAdmin: () -> Unit, onOpenQue
                                 color = colors.ink,
                                 modifier = Modifier.weight(1f),
                             )
+                            IconButton(onClick = onDownloads) {
+                                Icon(DownloadIcon, contentDescription = "Downloads", tint = colors.muted)
+                            }
                             IconButton(onClick = onOpenAdmin) {
                                 Icon(
                                     imageVector = Icons.Filled.Settings,
-                                    contentDescription = "Open configuration",
+                                    contentDescription = "Settings",
                                     tint = colors.muted,
                                 )
                             }
