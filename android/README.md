@@ -1,8 +1,8 @@
 # Cookmarks Android
 
 Native Kotlin + Jetpack Compose companion app: browse books, recipes and lists, favourite
-and organise recipes, and swipe-read a book's recipes with progress synced to the desktop
-SPA. Talks to the same API as the SPA, hardcoded to the Tailscale address
+and organise recipes, and read original EPUB/PDF books or extracted recipes with progress
+synced to the desktop SPA. Talks to the same API as the SPA, hardcoded to the Tailscale address
 `http://100.76.187.39:8789` (override per build with `-PcookmarksBaseUrl=...`).
 
 ## Requirements
@@ -70,3 +70,35 @@ adb exec-out screencap -p > screen.png
 Cleartext HTTP is scoped by `res/xml/network_security_config.xml` to the Tailscale address
 and the emulator host alias (`10.0.2.2`); a different `cookmarksBaseUrl` host needs adding
 there too.
+
+## Reading and downloads
+
+The original-book reader bundles the desktop Foliate/PDF.js engine. Swipe pages for
+both formats; tap to show or hide controls. Landscape uses two pages by default,
+with a one-page setting. PDFs fit the viewport without pinch zoom. EPUB recipe
+headings have favourite and list actions. Reader functions follow the desktop UI;
+there are no manual bookmarks, highlights, notes or in-book search.
+
+Open Downloads from the icon beside the Settings cog in Books. Download books
+manually from their detail page, or let the app download the reading queue.
+Settings includes automatic queue downloading (on by default) and connection choice
+(Wi-Fi, mobile data, or both; Wi-Fi is the default). Queue removal and marking read
+do not delete downloaded copies. Remove them explicitly through Downloads.
+
+Downloads include the original file, extracted recipes, covers and recipe images.
+Room stores account-specific metadata and pending changes; book files and images
+use persistent app storage. Completed downloads remain available after a restart
+without a connection. WorkManager syncs explicit list memberships, queue changes,
+reading progress and read/reset actions when the server is reachable. Sync uses the
+existing API and does not require a production server deployment. The original
+reader and recipe viewer share the desktop recipe anchor and compatible locations;
+PDFs preserve page locations without guessing recipe positions from page percentages.
+
+Run `:app:testDebugUnitTest :app:lintDebug` for storage, sync, transport and contract
+checks. The shared recipe matcher and mobile page gesture tests run in frontend
+vitest. Visual verification on a device is separate from these checks.
+
+The packaged engine also has a functional check with small EPUB/PDF fixtures, including
+page turns, saved positions and EPUB recipe actions. It needs Chrome/Chromium and Python
+`websockets`: `uv run --with websockets python scripts/check_reader.py app/build/outputs/apk/debug/app-debug.apk`
+from `android/`. It does not take screenshots or assert layout.

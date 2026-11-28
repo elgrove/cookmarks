@@ -181,10 +181,13 @@ private fun AccountSection(me: AuthMe) {
             } catch (e: Exception) {
                 Log.w("Admin", "logout request failed", e)
             }
+            com.cookmarks.app.offline.OfflineStore.signOut()
             Api.cookieJar.clear()
             Api.loggedIn.value = false
         }
     }
+
+    com.cookmarks.app.ui.downloads.DownloadSettings()
 
     Section("Signed in") {
         Text(me.username, style = MaterialTheme.typography.headlineSmall, color = colors.ink)

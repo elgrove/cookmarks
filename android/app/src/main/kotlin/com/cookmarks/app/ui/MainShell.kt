@@ -37,6 +37,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.cookmarks.app.ui.admin.AdminScreen
+import com.cookmarks.app.ui.downloads.DownloadsScreen
+import com.cookmarks.app.ui.reader.BookReaderScreen
+import com.cookmarks.app.offline.OfflineStore
 import com.cookmarks.app.ui.books.BookDetailScreen
 import com.cookmarks.app.ui.books.BooksScreen
 import com.cookmarks.app.ui.discover.DiscoverScreen
@@ -54,10 +57,9 @@ import com.cookmarks.app.ui.theme.CmTheme
 private data class Tab(val route: String, val label: String)
 
 private val Tabs = listOf(
+    Tab("home", "Home"),
     Tab("books", "Books"),
-    Tab("recipes", "Search"),
-    Tab("lists", "Lists"),
-    Tab("discover", "Discover"),
+    Tab("recipes", "Recipes"),
 )
 
 private fun gameRoute(source: GameSource): String = when (source) {
@@ -74,9 +76,11 @@ fun MainShell() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route ?: "books"
-    val immersive = route.startsWith("read/") || route.startsWith("read-list/") ||
+    val immersive = route.startsWith("book-read/") || route.startsWith("read/") || route.startsWith("read-list/") ||
         route.startsWith("discover/play")
     val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { OfflineStore.schedule(resetBackoff = true) } }
 
     LaunchedEffect(Unit) {
         Feedback.messages.collect { message ->
@@ -111,7 +115,7 @@ fun MainShell() {
                     ) {
                         Tabs.forEach { tab ->
                             val active = route == tab.route || route.startsWith("${tab.route}/") ||
-                                (tab.route == "recipes" && route.startsWith("recipe/")) ||
+                                (tab.route == "recipes" && (route.startsWith("recipe/") || route.startsWith("lists"))) ||
                                 (tab.route == "books" && route.startsWith("read/"))
                             Text(
                                 text = tab.label.uppercase(),
@@ -149,14 +153,42 @@ fun MainShell() {
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             NavHost(
                 navController = navController,
-                startDestination = "books",
+                startDestination = "home",
                 enterTransition = { fadeIn(tween(90)) },
                 exitTransition = { fadeOut(tween(90)) },
                 popEnterTransition = { fadeIn(tween(90)) },
                 popExitTransition = { fadeOut(tween(90)) },
             ) {
+                composable("home") {
+                    HomeScreen(
+                        onOpenBook = { navController.navigate("books/$it") },
+                        onOpenRecipe = { navController.navigate("recipe/$it?ctx=") },
+                        onDeck = { navController.navigate(gameRoute(GameSource.All)) },
+                        onQueue = { navController.navigate("books/queue") },
+                        onAccount = { navController.navigate("admin") },
+                    )
+                }
+                composable("books/downloads") {
+                    DownloadsScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenBook = { navController.navigate("books/$it") },
+                        onSettings = { navController.navigate("admin") },
+                    )
+                }
+                composable("book-read/{bookId}") { entry ->
+                    val id = entry.arguments?.getString("bookId") ?: return@composable
+                    BookReaderScreen(id, onBack = { navController.popBackStack() })
+                }
+                composable("books/queue") {
+                    ReadingQueueScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenBook = { navController.navigate("books/$it") },
+                    )
+                }
                 composable("books") {
                     BooksScreen(
+                        onOpenQueue = { navController.navigate("books/queue") },
+                        onDownloads = { navController.navigate("books/downloads") },
                         onOpenBook = { navController.navigate("books/$it") },
                         onOpenAdmin = { navController.navigate("admin") { launchSingleTop = true } },
                     )
@@ -166,10 +198,10 @@ fun MainShell() {
                     BookDetailScreen(
                         bookId = bookId,
                         onBack = { navController.popBackStack() },
+                        onReadBook = { navController.navigate("book-read/$bookId") },
                         onReadFrom = { start ->
                             navController.navigate("read/$bookId?start=${start ?: ""}")
                         },
-                        onDiscover = { title -> navController.navigate(gameRoute(GameSource.Book(bookId, title))) },
                     )
                 }
                 composable("read/{bookId}?start={start}") { entry ->
@@ -183,10 +215,10 @@ fun MainShell() {
                 }
                 composable("recipes") {
                     RecipesScreen(
+                        onOpenLists = { navController.navigate("lists") },
                         onOpenRecipe = { id, ids ->
                             navController.navigate("recipe/$id?ctx=${RecipeContexts.put(ids)}")
                         },
-                        onPlay = { source -> navController.navigate(gameRoute(source)) },
                     )
                 }
                 composable("recipe/{recipeId}?ctx={ctx}") { entry ->
@@ -217,10 +249,10 @@ fun MainShell() {
                     BookDetailScreen(
                         bookId = bookId,
                         onBack = { navController.popBackStack() },
+                        onReadBook = { navController.navigate("book-read/$bookId") },
                         onReadFrom = { start ->
                             navController.navigate("read/$bookId?start=${start ?: ""}")
                         },
-                        onDiscover = { title -> navController.navigate(gameRoute(GameSource.Book(bookId, title))) },
                     )
                 }
                 composable("lists/{listId}") { entry ->

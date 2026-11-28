@@ -116,6 +116,16 @@ class ContractTest {
     }
 
     @Test
+    fun home() {
+        val home = pin<com.cookmarks.app.api.HomeData>("home")
+        assertEquals("Salt, Fat, Acid, Heat", home.continue_reading.single().title)
+        assertEquals(0.37, home.continue_reading.single().fraction, 0.001)
+        assertEquals("A Cook's Book", home.book_of_the_day?.title)
+        assertEquals(1, home.up_next.size)
+        assertEquals(1, home.recently_read.size)
+    }
+
+    @Test
     fun authme() {
         val me = pin<AuthMe>("authme")
         assertEquals("aaron", me.username)

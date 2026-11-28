@@ -10,6 +10,9 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface CookmarksService {
+    @GET("api/home")
+    suspend fun home(): HomeData
+
     @POST("api/auth/login")
     suspend fun login(@Body body: LoginRequest): AuthMe
 

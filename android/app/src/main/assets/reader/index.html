@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self' blob:; style-src 'self' 'unsafe-inline' blob:; img-src 'self' blob: data:; connect-src 'self' blob: data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'">
+<title>Cookmarks reader</title><link rel="stylesheet" href="reader.css"></head>
+<body><main id="viewport"></main>
+<header class="chrome"><button id="back" aria-label="Back to book">‹ Book</button><strong id="title"></strong><button id="contents">Contents</button><button id="smaller" aria-label="Decrease text size">A−</button><button id="larger" aria-label="Increase text size">A+</button><button id="spread">Two pages</button><button id="theme">Theme</button></header>
+<footer class="chrome"><button id="previous" aria-label="Previous page">‹</button><span id="progress">Opening…</span><button id="next" aria-label="Next page">›</button></footer>
+<aside id="toc" hidden><button id="close-toc">Close contents</button><nav id="toc-list"></nav></aside>
+<p id="status" role="status">Opening book…</p><script type="module" src="reader.js"></script></body></html>

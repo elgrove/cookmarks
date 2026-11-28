@@ -71,7 +71,7 @@ fun BookDetailScreen(
     bookId: String,
     onBack: () -> Unit,
     onReadFrom: (String?) -> Unit,
-    onDiscover: (String) -> Unit,
+    onReadBook: () -> Unit,
 ) {
     var tick by remember { mutableIntStateOf(0) }
     val state by rememberLoad(bookId, tick) {
@@ -80,7 +80,7 @@ fun BookDetailScreen(
         detail to index
     }
     Loaded(state, onRetry = { tick++ }) { (detail, index) ->
-        BookDetailContent(detail, index, onBack, onReadFrom, onDiscover)
+        BookDetailContent(detail, index, onBack, onReadFrom, onReadBook)
     }
 }
 
@@ -90,15 +90,28 @@ private fun BookDetailContent(
     index: List<RecipeIndexEntry>,
     onBack: () -> Unit,
     onReadFrom: (String?) -> Unit,
-    onDiscover: (String) -> Unit,
+    onReadBook: () -> Unit,
 ) {
+    var readingChoice by remember { mutableStateOf(false) }
     val colors = CmTheme.colors
     val scope = rememberCoroutineScope()
     val description = remember(detail.description) {
         Html.fromHtml(detail.description, Html.FROM_HTML_MODE_COMPACT).toString().trim()
     }
-    val positions = remember(index) {
-        index.withIndex().associate { (i, entry) -> entry.id to i + 1 }
+
+    if (readingChoice) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { readingChoice = false },
+            title = { Text("Read ${cleanTitle(detail.title)}") },
+            text = { Column {
+                androidx.compose.material3.TextButton(onClick = { readingChoice = false; onReadBook() }, enabled = detail.has_epub || detail.has_pdf) { Text("Original book") }
+                androidx.compose.material3.TextButton(onClick = {
+                    readingChoice = false
+                    onReadFrom(detail.resume_recipe?.id)
+                }, enabled = index.isNotEmpty()) { Text("Extracted recipes") }
+            } },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { readingChoice = false }) { Text("Cancel") } },
+        )
     }
 
     var isQueued by remember(detail.id, detail.queued) { mutableStateOf(detail.queued) }
@@ -186,7 +199,11 @@ private fun BookDetailContent(
                 )
             }
         }
-        detail.resume_recipe?.let { resume ->
+        item {
+            com.cookmarks.app.ui.downloads.BookDownloadAction(detail.id, cleanTitle(detail.title))
+        }
+        run {
+            val resume = detail.resume_recipe
             item {
                 Row(
                     modifier = Modifier
@@ -196,15 +213,15 @@ private fun BookDetailContent(
                 ) {
                     Button(
                         onClick = {
-                            val startId = if (readingState == null || isFinished) null else resume.id
-                            onReadFrom(startId)
+                            readingChoice = true
                         },
                         shape = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 0.dp, bottomEnd = 0.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = colors.clay),
+                        enabled = index.isNotEmpty() || detail.has_epub || detail.has_pdf,
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(
-                            text = if (readingState == null || isFinished) "Start reading" else "Continue — ${resume.name}",
+                            text = if (readingState == null || isFinished) "Read" else "Continue reading",
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -223,7 +240,7 @@ private fun BookDetailContent(
                         ) {
                             Icon(
                                 Icons.Filled.ArrowDropDown,
-                                contentDescription = "More reading options",
+                                contentDescription = "Book controls",
                             )
                         }
                         DropdownMenu(
@@ -231,19 +248,46 @@ private fun BookDetailContent(
                             onDismissRequest = { menuExpanded = false },
                             modifier = Modifier.background(colors.bgWarm),
                         ) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = "Play in Discover",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = colors.ink,
-                                    )
-                                },
+                            OutlinedButton(
                                 onClick = {
-                                    menuExpanded = false
-                                    onDiscover(cleanTitle(detail.title))
+                                    if (extractBusy) return@OutlinedButton
+                                    scope.launch {
+                                        extractBusy = true
+                                        try {
+                                            Api.service.triggerExtraction(detail.id)
+                                            extractQueued = true
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            Log.w("BookDetail", "extraction trigger failed", e)
+                                            Feedback.show("Couldn't trigger extraction")
+                                        } finally {
+                                            extractBusy = false
+                                        }
+                                    }
                                 },
-                            )
+                                enabled = detail.has_epub && !extractBusy && !extractQueued,
+                                shape = MaterialTheme.shapes.extraSmall,
+                                border = BorderStroke(1.dp, colors.lineStrong),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = colors.ink,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = when {
+                                        extractBusy -> "Extracting…"
+                                        extractQueued -> "Queued"
+                                        detail.recipe_count > 0 -> "Re-extract"
+                                        else -> "Extract"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
                         }
                     }
                 }
@@ -349,46 +393,7 @@ private fun BookDetailContent(
                     )
                 }
 
-                OutlinedButton(
-                    onClick = {
-                        if (extractBusy) return@OutlinedButton
-                        scope.launch {
-                            extractBusy = true
-                            try {
-                                Api.service.triggerExtraction(detail.id)
-                                extractQueued = true
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                Log.w("BookDetail", "extraction trigger failed", e)
-                                Feedback.show("Couldn't trigger extraction")
-                            } finally {
-                                extractBusy = false
-                            }
-                        }
-                    },
-                    enabled = !extractBusy && !extractQueued,
-                    shape = MaterialTheme.shapes.extraSmall,
-                    border = BorderStroke(1.dp, colors.lineStrong),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = colors.ink,
-                    ),
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(
-                        text = when {
-                            extractBusy -> "Extracting…"
-                            extractQueued -> "Queued"
-                            detail.recipe_count > 0 -> "Re-extract"
-                            else -> "Extract"
-                        },
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                    )
-                }
+
             }
         }
         if (index.isNotEmpty()) {
@@ -409,10 +414,6 @@ private fun BookDetailContent(
                         ) { onReadFrom(entry.id) }
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                 ) {
-                    MonoLabel(
-                        (positions.getValue(entry.id)).toString().padStart(3, '0'),
-                        colour = colors.clay,
-                    )
                     Text(
                         text = entry.name,
                         style = MaterialTheme.typography.bodyLarge,
@@ -421,7 +422,7 @@ private fun BookDetailContent(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .weight(1f)
-                            .padding(start = 14.dp),
+                            .padding(start = 0.dp),
                     )
                     if (entry.is_favourite) {
                         Text(
