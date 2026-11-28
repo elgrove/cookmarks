@@ -18,8 +18,11 @@ import com.cookmarks.app.api.Api
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 
@@ -88,21 +91,27 @@ object OfflineStore {
         schedule(resetBackoff = true, refresh = true)
     }
 
+    private val scheduler = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     fun schedule(resetBackoff: Boolean = false, refresh: Boolean = false) {
         if (account.value.isEmpty()) return
-        val manager = WorkManager.getInstance(context)
-        val running = if (resetBackoff) runCatching {
-            manager.getWorkInfosForUniqueWork("offline-now").get().any { it.state == androidx.work.WorkInfo.State.RUNNING }
-        }.getOrDefault(true) else true
-        manager.enqueueUniqueWork(
-            "offline-now", if (!running) ExistingWorkPolicy.REPLACE
-            else if (refresh || resetBackoff) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP,
-            OneTimeWorkRequestBuilder<OfflineWorker>()
-                .setInputData(androidx.work.workDataOf("refresh" to (refresh || resetBackoff)))
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 20, TimeUnit.SECONDS)
-                .build(),
-        )
+        // Enqueue off the calling thread: schedule() runs on the main looper from the
+        // network callback, and querying WorkManager state there risks an ANR.
+        scheduler.launch {
+            val manager = WorkManager.getInstance(context)
+            val running = if (resetBackoff) runCatching {
+                manager.getWorkInfosForUniqueWork("offline-now").get().any { it.state == androidx.work.WorkInfo.State.RUNNING }
+            }.getOrDefault(true) else true
+            manager.enqueueUniqueWork(
+                "offline-now", if (!running) ExistingWorkPolicy.REPLACE
+                else if (refresh || resetBackoff) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP,
+                OneTimeWorkRequestBuilder<OfflineWorker>()
+                    .setInputData(androidx.work.workDataOf("refresh" to (refresh || resetBackoff)))
+                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                    .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 20, TimeUnit.SECONDS)
+                    .build(),
+            )
+        }
     }
 
     fun connectionAllowed(): Boolean {

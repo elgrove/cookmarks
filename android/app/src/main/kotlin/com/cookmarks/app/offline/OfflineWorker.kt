@@ -1,6 +1,7 @@
 package com.cookmarks.app.offline
 
 import android.content.Context
+import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.cookmarks.app.api.*
@@ -15,7 +16,7 @@ import okhttp3.Request
 private class DownloadRejected(message: String) : IOException(message)
 
 class OfflineWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    companion object { private val syncLock = Mutex() }
+    companion object { private val syncLock = Mutex(); private const val TAG = "OfflineWorker" }
 
     override suspend fun doWork(): Result = syncLock.withLock { performWork() }
 
@@ -24,9 +25,19 @@ class OfflineWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         if (account.isEmpty() || !OfflineStore.canOpenOffline()) return Result.success()
         return try {
             if (Api.remote.me().id != account || !active(account)) return Result.success()
-            sync(account)
+            // Sync, refresh and downloads fail independently: one broken stage must not
+            // starve the others, which would leave stale data and stalled downloads forever.
+            try {
+                sync(account)
+            } catch (e: CancellationException) { throw e
+            } catch (e: Exception) { Log.w(TAG, "Sync failed; continuing with refresh and downloads", e) }
             if (!active(account)) return Result.success()
-            if (inputData.getBoolean("refresh", true)) refresh(account)
+            if (inputData.getBoolean("refresh", true)) {
+                try {
+                    refresh(account)
+                } catch (e: CancellationException) { throw e
+                } catch (e: Exception) { Log.w(TAG, "Refresh failed; continuing with downloads", e) }
+            }
             var waiting = false
             for (download in OfflineStore.dao.downloads(account)) {
                 if (!active(account)) return Result.success()
@@ -57,7 +68,10 @@ class OfflineWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             if (waiting || OfflineStore.dao.pending(account).isNotEmpty() ||
                 OfflineStore.dao.downloads(account).any { it.state in setOf("queued", "waiting") }) Result.retry() else Result.success()
         } catch (e: CancellationException) { throw e
-        } catch (_: Exception) { Result.retry() }
+        } catch (e: Exception) {
+            Log.w(TAG, "Offline run failed; will retry", e)
+            Result.retry()
+        }
     }
 
     private fun active(account: String) = account == OfflineStore.account.value && !isStopped
@@ -65,55 +79,69 @@ class OfflineWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     private suspend fun sync(account: String) {
         for (operation in OfflineStore.dao.pending(account)) {
             if (!active(account)) return
+            var applied = false
             try {
-            when (operation.kind) {
-                "membership" -> {
-                    val (originalId, recipeId) = operation.target.split('/')
-                    val listId = OfflineStore.dao.document(account, "/list-alias/$originalId") ?: originalId
-                    if (operation.body == "true") Api.remote.addToList(listId, ListRecipeRef(recipeId))
-                    else Api.remote.removeFromList(listId, recipeId)
-                }
-                "queue" -> if (operation.body == "true") Api.remote.queueBook(operation.target)
-                    else Api.remote.unqueueBook(operation.target)
-                "read-state" -> if (operation.body == "true") Api.remote.markBookRead(operation.target)
-                    else Api.remote.resetBookProgress(operation.target)
-                "create-list" -> {
-                    val body = Api.json.decodeFromString<ListCreate>(operation.body)
-                    val previous = operation.baseline?.let { Api.json.decodeFromString<List<String>>(it) }.orEmpty()
-                    val existing = Api.remote.lists().firstOrNull { it.name == body.name && it.id !in previous }
-                    val created = existing ?: Api.remote.createList(body)
-                    if (!active(account)) return
-                    OfflineStore.dao.put(Document(account, "/list-alias/${operation.target}", created.id))
-                }
-                "reading" -> {
-                    val update = Api.json.decodeFromString<ReadingUpdate>(operation.body)
-                    val remote = Api.remote.book(operation.target)
-                    val baseline = operation.baseline?.let { Api.json.decodeFromString<ReadingState?>(it) }
-                    // A reset made on another device takes precedence over older offline progress.
-                    if (remote.reading != null || baseline == null) {
-                        val changed = remote.reading != baseline
-                        val saved = Api.remote.updateReading(operation.target, update.copy(
-                            location = if (changed) ReadingMerge.furthest(remote.reading?.location, update.location)
-                                else update.location,
-                        ))
-                        OfflineStore.db.runInTransaction {
-                            val current = OfflineStore.dao.pending(account).firstOrNull { it.kind == "reading" && it.target == operation.target }
-                            if (current?.id == operation.id) {
-                                val cached = OfflineStore.cachedFor<BookDetail>(account, "/api/books/${operation.target}")
-                                if (cached != null) OfflineStore.saveFor(account, "/api/books/${operation.target}", cached.copy(reading = saved))
-                            }
-                        }
-                    } else {
-                        OfflineStore.saveFor(account, "/api/books/${operation.target}", remote)
-                    }
-                }
-            }
+                applied = apply(operation, account)
+            } catch (error: CancellationException) { throw error
             } catch (error: HttpException) {
-                if (error.code() != 404) throw error
+                if (error.code() == 404) applied = true // target gone server-side; the local intent is spent
+                else Log.w(TAG, "Sync op ${operation.kind}/${operation.target} rejected (${error.code()}); it stays queued", error)
+            } catch (error: Exception) {
+                // One failed operation stays queued for a later run instead of aborting the rest.
+                Log.w(TAG, "Sync op ${operation.kind}/${operation.target} failed; it stays queued", error)
             }
             if (!active(account)) return
-            OfflineStore.dao.acknowledge(operation.id)
+            if (applied) OfflineStore.dao.acknowledge(operation.id)
         }
+    }
+
+    /** Applies one pending operation; false leaves it queued (for example when the account changed mid-run). */
+    private suspend fun apply(operation: Pending, account: String): Boolean {
+        when (operation.kind) {
+            "membership" -> {
+                val (originalId, recipeId) = operation.target.split('/')
+                val listId = OfflineStore.dao.document(account, "/list-alias/$originalId") ?: originalId
+                if (operation.body == "true") Api.remote.addToList(listId, ListRecipeRef(recipeId))
+                else Api.remote.removeFromList(listId, recipeId)
+            }
+            "queue" -> if (operation.body == "true") Api.remote.queueBook(operation.target)
+                else Api.remote.unqueueBook(operation.target)
+            "read-state" -> if (operation.body == "true") Api.remote.markBookRead(operation.target)
+                else Api.remote.resetBookProgress(operation.target)
+            "create-list" -> {
+                val body = Api.json.decodeFromString<ListCreate>(operation.body)
+                val previous = operation.baseline?.let { Api.json.decodeFromString<List<String>>(it) }.orEmpty()
+                val existing = Api.remote.lists().firstOrNull { it.name == body.name && it.id !in previous }
+                val created = existing ?: Api.remote.createList(body)
+                if (!active(account)) return false
+                OfflineStore.dao.put(Document(account, "/list-alias/${operation.target}", created.id))
+            }
+            "reading" -> {
+                val update = Api.json.decodeFromString<ReadingUpdate>(operation.body)
+                val remote = Api.remote.book(operation.target)
+                val baseline = operation.baseline?.let { Api.json.decodeFromString<ReadingState?>(it) }
+                // A reset made on another device takes precedence over older offline progress.
+                if (remote.reading != null || baseline == null) {
+                    val changed = remote.reading != baseline
+                    val saved = Api.remote.updateReading(operation.target, update.copy(
+                        location = if (changed) ReadingMerge.furthest(remote.reading?.location, update.location)
+                            else update.location,
+                    ))
+                    if (!active(account)) return false
+                    OfflineStore.db.runInTransaction {
+                        val current = OfflineStore.dao.pending(account).firstOrNull { it.kind == "reading" && it.target == operation.target }
+                        if (current?.id == operation.id) {
+                            val cached = OfflineStore.cachedFor<BookDetail>(account, "/api/books/${operation.target}")
+                            if (cached != null) OfflineStore.saveFor(account, "/api/books/${operation.target}", cached.copy(reading = saved))
+                        }
+                    }
+                } else {
+                    if (!active(account)) return false
+                    OfflineStore.saveFor(account, "/api/books/${operation.target}", remote)
+                }
+            }
+        }
+        return true
     }
 
     private suspend fun refresh(account: String) {
