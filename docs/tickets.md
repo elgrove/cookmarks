@@ -2,7 +2,7 @@
 
 Cookmarks uses [GitHub Issues](https://github.com/elgrove/cookmarks/issues) for
 tickets, implementation plans and discussion. The private
-[Cookmarks Project](PROJECT_URL) holds status and priority. Both belong to the
+[Cookmarks Project](https://github.com/users/elgrove/projects/3) holds status and priority. Both belong to the
 `elgrove` account.
 
 ## Read and update tickets
@@ -16,7 +16,7 @@ Issue state and Project fields are separate. Opening or closing an issue does
 not replace an update to its Project Status. Use `gh project` (needs the
 `project` token scope: `gh auth refresh -s project`) or `gh api graphql` to read
 or update Project fields. Discover the Project and field IDs from user
-`elgrove`, Project number `PROJECT_NUMBER`; field option IDs are API values, not
+`elgrove`, Project number `3`; field option IDs are API values, not
 names.
 
 ## Status and priority

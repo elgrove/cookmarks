@@ -14,7 +14,7 @@ The app is **live in production** — see the Docker section below.
 
 ## Tickets
 
-- [GitHub Issues](https://github.com/elgrove/cookmarks/issues) holds tickets and implementation plans. The private Cookmarks Project holds status and priority. Follow [ticket management](docs/tickets.md). Read a ticket's description and comments; record scope decisions there.
+- [GitHub Issues](https://github.com/elgrove/cookmarks/issues) holds tickets and implementation plans. The private [Cookmarks Project](https://github.com/users/elgrove/projects/3) holds status and priority. Follow [ticket management](docs/tickets.md). Read a ticket's description and comments; record scope decisions there.
 - `plan-ticket` and `implement-ticket` are opt-in skills. Use `plan-ticket` when the user asks to plan ticket work, and `implement-ticket` when the user asks to implement or carry out ticket work. A ticket mention, question or discussion without such an ask is not a request to use either.
 - Project skills live in `.agents/skills/`; `.claude/skills` is a symlink to it.
 
