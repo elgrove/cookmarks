@@ -12,9 +12,11 @@ The app is **live in production** — see the Docker section below.
 
 **`DESIGN.md` is the canonical spec for how the UI looks and feels** — read it before building or changing any UI. In short: a warm, text-first **editorial-archive** aesthetic — warm ivory ground + clay accent, a Schibsted Grotesk / Source Serif 4 / IBM Plex Mono type system, numbered index layouts, and a deliberately-designed **no-image** state (most recipes have none). Palette and type take their cue from Anthropic's brand identity (by Geist). `DESIGN.md` is self-contained — tokens, components, and screens — and is the only document needed to build the UI.
 
-## Issues
+## Tickets
 
-Work is tracked in **GitHub issues** on `elgrove/cookmarks` — use `gh issue` for everything (view, create, comment, label). Refer to an issue as `#<number>`; a PR that resolves one carries `Closes #<number>` in its body, so merging closes the issue. Labels mark the workflow state: `planned` (the description holds an agreed plan, ready to pick up) and `in progress` (an agent or the user is building it). Older PRs and commits name Linear tickets (`MY-<n>`); Linear is retired and those IDs are history.
+- [GitHub Issues](https://github.com/elgrove/cookmarks/issues) holds tickets and implementation plans. The private Cookmarks Project holds status and priority. Follow [ticket management](docs/tickets.md). Read a ticket's description and comments; record scope decisions there.
+- `plan-ticket` and `implement-ticket` are opt-in skills. Use `plan-ticket` when the user asks to plan ticket work, and `implement-ticket` when the user asks to implement or carry out ticket work. A ticket mention, question or discussion without such an ask is not a request to use either.
+- Project skills live in `.agents/skills/`; `.claude/skills` is a symlink to it.
 
 ## Repository layout & worktree workflow
 
