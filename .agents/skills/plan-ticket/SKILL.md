@@ -18,7 +18,7 @@ accept, so work the decisions through *with* them. (Implementation runs unattend
 
 ### 1. Load the full context
 
-- Follow [ticket management](../../../docs/tickets.md). Read the issue with comments:
+- Follow the Tickets section of `AGENTS.md`. Read the issue with comments:
   `gh issue view <n> --comments`.
 - Read related and blocking issues, and parent or sub-issues.
 - Read `CLAUDE.md` for conventions, `DESIGN.md` for anything touching UI, and then **read

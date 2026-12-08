@@ -14,7 +14,7 @@ loop, frontend screenshots); this skill owns everything before and after it.
 
 ## Phase 0 — The ticket
 
-- Follow [ticket management](../../../docs/tickets.md). Read the issue **with comments**:
+- Follow the Tickets section of `AGENTS.md`. Read the issue **with comments**:
   `gh issue view <n> --comments`. Comments often carry decisions and constraints newer
   than the description — read them all.
 - A plan in the description (from `plan-ticket`) is the steer — follow it. No plan is not

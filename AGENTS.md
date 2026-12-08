@@ -14,7 +14,9 @@ The app is **live in production** — see the Docker section below.
 
 ## Tickets
 
-- [GitHub Issues](https://github.com/elgrove/cookmarks/issues) holds tickets and implementation plans. The private [Cookmarks Project](https://github.com/users/elgrove/projects/3) holds status and priority. Follow [ticket management](docs/tickets.md). Read a ticket's description and comments; record scope decisions there.
+- [GitHub Issues](https://github.com/elgrove/cookmarks/issues) holds tickets: the plan in the description, discussion and results in comments. The private [Cookmarks Project](https://github.com/users/elgrove/projects/3) (user `elgrove`, number `3`) holds **Status** and **Priority** (Urgent/High/Medium/Low). Use `gh issue` for issues and `gh project` for Project fields. Add new issues to the Project. Read a ticket's description and comments before work; record scope decisions there.
+- Status: **Inbox** (new, unreviewed) → **Needs planning** / **Later** (valid, not now) / **Todo** (ready to start) → **In progress** → **In review** (PR open) → **Done** (merged). **Parked** is kept out of consideration. Issue state and Status are separate: keep issues open through review; on merge, close as completed and set Done. Close cancelled or duplicate work as not planned, never Done.
+- Labels describe the kind of work only — never a second status or priority. A PR body carries `Closes #<n>` when merging completes the issue, `Refs #<n>` when work remains. Old `MY-<n>` references are retired Linear tickets.
 - `plan-ticket` and `implement-ticket` are opt-in skills. Use `plan-ticket` when the user asks to plan ticket work, and `implement-ticket` when the user asks to implement or carry out ticket work. A ticket mention, question or discussion without such an ask is not a request to use either.
 - Project skills live in `.agents/skills/`; `.claude/skills` is a symlink to it.
 
