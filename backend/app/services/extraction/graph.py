@@ -431,6 +431,14 @@ def extract_block(state: ExtractionState) -> dict:
 def validate(state: ExtractionState) -> dict:
     raw_recipes = state.get("raw_recipes", [])
     logger.info(f"Validation: Found {len(raw_recipes)} recipes")
+    with SessionLocal() as session:
+        rejected = _load_run(session, state["report_id"]).detail.get("recipes_rejected", 0)
+    if rejected and not raw_recipes:
+        # Fail before the photo question: photos are not the problem. Failing leaves the
+        # book's stored recipes as they were.
+        raise ValueError(
+            f"All {rejected} extracted recipes were rejected: none is supported by the book text"
+        )
     return {}
 
 
@@ -512,11 +520,6 @@ def finalise(state: ExtractionState) -> dict:
     with SessionLocal() as session:
         run = _load_run(session, state["report_id"])
         rejected = run.detail.get("recipes_rejected", 0)
-        if rejected and not raw_recipes:
-            # Failing leaves the book's stored recipes as they were.
-            raise ValueError(
-                f"All {rejected} extracted recipes were rejected: none is supported by the book text"
-            )
         if rejected > len(raw_recipes):
             message = (
                 f"Rejected {rejected} extracted recipes that the book text does not support, "

@@ -1,10 +1,10 @@
 import hashlib
 import json
-import re
 from decimal import Decimal
 from typing import ClassVar
 
 from app.services.ai.base import AIProvider, EmbedTask, ModelRole, Usage
+from app.services.extraction.utils import source_words
 from app.services.prompts import (
     BOOK_KEYWORDS_PROMPT,
     DEDUPLICATE_INGREDIENTS_PROMPT,
@@ -147,7 +147,7 @@ class StubProvider(AIProvider):
         suffix = hashlib.blake2b(prompt.encode("utf-8"), digest_size=4).hexdigest()
         # Quote the content, because extraction rejects recipes that are not in their source.
         content = prompt.rsplit("Cookbook Content:\n", 1)[-1].split("\n\nReturn ONLY", 1)[0]
-        words = re.sub(r"<[^>]+>", " ", content).split()[:40]
+        words = source_words(content)[:40]
         recipe = {
             "name": f"Stub Recipe {suffix}",
             "description": "Synthetic recipe produced by StubProvider for offline dev.",

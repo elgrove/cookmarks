@@ -18,11 +18,11 @@ MANY_RECIPES_PER_FILE_THRESHOLD = 20
 IMAGE_MATCHING_SAMPLE_SIZE = 10
 CHAPTER_BLOCK_COUNT = 16
 
-# Calibre names every part of a split book "index_split_NNN.html".
-INDEX_FILE_NAME = re.compile(r"(?:^|[\W\d_])(?:index|idx)(?!_split)(?:[\W\d_]|$)", re.I)
+# Not a numbered name: "index_split_012.html" or "index_012.html" is any part of a split book.
+INDEX_FILE_NAME = re.compile(r"(?:^|[\W\d_])(?:index|idx)(?![\W_]*(?:split|\d))(?:[\W_]|$)", re.I)
 INDEX_LABEL = re.compile(r"(?:(?:general|ingredients?|recipes?|subject) )?index\b", re.I)
 FIRST_HEADING = re.compile(r"<h[1-3]\b[^>]*>(.*?)</h[1-3]>", re.I | re.S)
-FIRST_EPUB_TYPE = re.compile(r"""\b(?:epub:type|role)=["']([^"']*)""", re.I)
+EPUB_INDEX_TYPES = {"index", "doc-index"}
 
 
 def _index_files_from_toc(epub: zipfile.ZipFile) -> set[str]:
@@ -41,9 +41,25 @@ def _index_files_from_toc(epub: zipfile.ZipFile) -> set[str]:
     return index_files - other_files
 
 
+def _has_index_type(content: str) -> bool:
+    """Whether EPUB types or roles label all the text of a file as an index. An index beside
+    other text, or a link to an index, does not count."""
+    root = etree.fromstring(content.encode(), etree.HTMLParser(encoding="utf-8"))
+    body = root.find("body") if root is not None else None
+    if body is None:
+        return False
+    text = "".join("".join(body.itertext()).split())
+    return bool(text) and any(
+        EPUB_INDEX_TYPES & set(f"{part.get('epub:type', '')} {part.get('role', '')}".split())
+        and "".join("".join(part.itertext()).split()) == text
+        for part in body.iter("body", "section", "div")
+    )
+
+
 def _without_index_files(epub: zipfile.ZipFile, files: list[str]) -> list[str]:
     """Drop files labelled as an index by file name, first heading, EPUB type or table of
-    contents. An index only lists dish names, which invites the model to invent recipes."""
+    contents. An index only lists dish names, which invites the model to invent recipes.
+    Labels can be wrong, so if they cover half of the text or more, every file is kept."""
     toc_index_files = _index_files_from_toc(epub)
     names = set(epub.namelist())
 
@@ -55,14 +71,17 @@ def _without_index_files(epub: zipfile.ZipFile, files: list[str]) -> list[str]:
         content = epub.read(path).decode("utf-8", errors="ignore")
         heading = FIRST_HEADING.search(content)
         text = html.unescape(re.sub(r"<[^>]+>", "", heading[1])).strip() if heading else ""
-        epub_type = FIRST_EPUB_TYPE.search(content)
-        return bool(INDEX_LABEL.match(text) or (epub_type and "index" in epub_type[1].lower()))
+        return bool(INDEX_LABEL.match(text)) or ("index" in content and _has_index_type(content))
 
-    kept = [path for path in files if not is_index(path)]
-    if skipped := len(files) - len(kept):
-        logger.info(f"Skipping {skipped} index files")
-    # A one-file book can be called index.html.
-    return kept or files
+    def size(paths: list[str]) -> int:
+        return sum(epub.getinfo(path).file_size for path in paths if path in names)
+
+    skipped = [path for path in files if is_index(path)]
+    # The main file of a book can be called index.html. Real indexes hold under a quarter.
+    if not skipped or 2 * size(skipped) >= size(files):
+        return files
+    logger.info(f"Skipping {len(skipped)} index files: {skipped}")
+    return [path for path in files if path not in skipped]
 
 
 def get_chapterlike_files_from_epub(epub_path: Path) -> list[str]:

@@ -150,18 +150,26 @@ def source_words(content: str) -> list[str]:
     return re.findall(r"[^\W\d_]+|\d+", re.sub(r"[\u0300-\u036f]", "", text))
 
 
+def _recipe_words(recipe: RecipeData) -> list[str]:
+    lines = [*(line.text for line in recipe.ingredients), *recipe.instructions]
+    return source_words(" \n ".join(lines))
+
+
+def _evidence_words(recipe: RecipeData) -> set[str]:
+    """The distinct ingredient and method words that can show a recipe is in its source."""
+    return set(_recipe_words(recipe)) - COMMON_WORDS - set(source_words(recipe.name))
+
+
 def source_support(recipe: RecipeData, source: list[str]) -> float:
     """The share (0 to 1) of a recipe's distinct ingredient and method words that occur
     together in one passage of its source. Words of the dish name do not count: a page
     that only lists dishes holds those too. One passage, because a long chapter holds most
     cooking words somewhere. A recipe too short to judge scores 0."""
-    lines = [*(line.text for line in recipe.ingredients), *recipe.instructions]
-    recipe_words = source_words(" \n ".join(lines))
-    evidence = set(recipe_words) - COMMON_WORDS - set(source_words(recipe.name))
+    evidence = _evidence_words(recipe)
     if len(evidence) < MIN_EVIDENCE_WORDS:
         return 0.0
 
-    passage_length = max(MIN_PASSAGE_WORDS, 2 * len(recipe_words))
+    passage_length = max(MIN_PASSAGE_WORDS, 2 * len(_recipe_words(recipe)))
     hits = [(position, word) for position, word in enumerate(source) if word in evidence]
     in_passage: Counter[str] = Counter()
     distinct = best = start = 0
@@ -178,14 +186,14 @@ def source_support(recipe: RecipeData, source: list[str]) -> float:
 
 
 def deduplicate_recipes_by_title(recipes: list[tuple[RecipeData, float]]) -> list[RecipeData]:
-    """Keep one recipe per title, in first-seen position: the version best supported by its
-    source, or the longer one when support is equal to one decimal place. `recipes` pairs
-    each recipe with its `source_support`."""
+    """Keep one recipe per title, in first-seen position: the version with the most distinct
+    words supported by its source. The number of words, not the share, so that a complete
+    recipe beats a fragment cut off at the edge of a block or page window. `recipes` pairs
+    each recipe with its `source_support`, which breaks ties."""
 
-    def rank(candidate: tuple[RecipeData, float]) -> tuple[float, int]:
+    def rank(candidate: tuple[RecipeData, float]) -> tuple[int, float]:
         recipe, support = candidate
-        length = len(recipe.ingredients) + sum(len(step) for step in recipe.instructions)
-        return round(support, 1), length
+        return round(support * len(_evidence_words(recipe))), support
 
     best: dict[str, tuple[RecipeData, float]] = {}
     for candidate in recipes:

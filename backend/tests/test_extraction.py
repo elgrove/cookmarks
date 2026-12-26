@@ -473,7 +473,25 @@ def test_deduplicate_recipes_keeps_the_best_supported_version() -> None:
     assert deduplicate_recipes_by_title(versions[::-1]) == [REAL_PIE]
 
 
-@pytest.mark.parametrize("method", ["file", "block"])
+def test_deduplicate_recipes_keeps_a_complete_version_over_a_fragment() -> None:
+    """A block or page window can cut a recipe short. What is left is copied word for word,
+    so its support is higher than that of a complete version with converted units."""
+    fragment = _recipe("Harbour Pie", ["400g smoked haddock", "2 leeks, sliced"], ["Poach the"])
+    for versions in ([(fragment, 1.0), (REAL_PIE, 0.86)], [(REAL_PIE, 0.86), (fragment, 1.0)]):
+        assert deduplicate_recipes_by_title(versions) == [REAL_PIE]
+
+
+def test_stub_recipes_quote_visible_text_only() -> None:
+    page = PIE_PAGE.replace(
+        "<html>",
+        "<html><head><title>A Long Cookbook Title</title><style>@page { margin-bottom: 5pt; "
+        "margin-top: 5pt } div#book-inner p { font-size: 1em; line-height: 2 }</style></head>",
+    )
+    [recipe], _ = StubProvider(api_key="").extract_recipes(page, model="stub-extract")
+    assert source_support(recipe, source_words(page)) == 1.0
+
+
+@pytest.mark.parametrize("method", ["file", "block", "pdf"])
 def test_extraction_rejects_an_invented_late_duplicate(
     db: sessionmaker[Session],
     tmp_path: Path,
@@ -499,20 +517,28 @@ def test_extraction_rejects_an_invented_late_duplicate(
         upsert_provider_config(session, AIProviderEnum.STUB, api_key="test-key")
         run = _make_run(session, _make_book(session))
         run_id = run.id
+        state: ExtractionState = {"report_id": str(run_id), "book_id": str(run.book_id)}
 
-    state: ExtractionState = {
-        "report_id": str(run_id),
-        "epub_path": str(epub_path),
-        "chapter_files": files,
-    }
-    node = graph.extract_file if method == "file" else graph.extract_block
+    if method == "pdf":
+        # One page more than a window holds, so the menu page is only in the second window.
+        page_text = [PIE_PAGE, *["Notes on the coast."] * (graph.WINDOW_PAGES - 1), MENU_PAGE]
+        monkeypatch.setattr(graph, "ocr_book", lambda *_args, **_kwargs: page_text)
+        state["page_count"] = len(page_text)
+        first = graph.WINDOW_PAGES - graph.OVERLAP_PAGES + 1
+        node, source = graph.extract_pdf, f"pages {first}-{len(page_text)}"
+    else:
+        state["epub_path"], state["chapter_files"] = str(epub_path), files
+        node, source = {
+            "file": (graph.extract_file, "chapter19.xhtml"),
+            "block": (graph.extract_block, "block 16"),
+        }[method]
     raw_recipes = node(state)["raw_recipes"]
 
-    assert [RecipeData(**recipe) for recipe in raw_recipes] == [REAL_PIE]
+    assert [recipe["name"] for recipe in raw_recipes] == ["Harbour Pie"]
+    assert raw_recipes[0]["recipeInstructions"] == REAL_PIE.instructions
     with db() as session:
         detail = session.get_one(TaskRun, run_id).detail
     assert detail["recipes_rejected"] == 1
-    source = "chapter19.xhtml" if method == "file" else "block 16"
     assert detail["rejected_recipes"][0]["name"] == "Harbour Pie"
     assert detail["rejected_recipes"][0]["source"] == source
     assert f"Rejected recipe 'Harbour Pie' from {source}" in caplog.text
@@ -526,8 +552,6 @@ def test_finalise_reports_a_run_that_lost_most_of_its_recipes(db: sessionmaker[S
         run_id = run.id
     raw = REAL_PIE.model_dump(by_alias=True)
 
-    with pytest.raises(ValueError, match="All 2 extracted recipes were rejected"):
-        graph.finalise({"report_id": str(run_id), "raw_recipes": []})
     graph.finalise({"report_id": str(run_id), "raw_recipes": [raw]})
 
     with db() as session:
@@ -1032,6 +1056,36 @@ def test_end_to_end_stub_review_then_resume(e2e: tuple[sessionmaker[Session], Pa
         run = s.scalars(select(TaskRun)).one()
         assert run.status == TaskStatus.DONE
         assert run.recipes_found == 2
+
+
+def test_end_to_end_run_fails_when_every_recipe_is_rejected(
+    e2e: tuple[sessionmaker[Session], Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The run must fail, not pause to ask about photos, and must keep the stored recipes."""
+    factory, library = e2e
+    with factory() as session:
+        upsert_provider_config(session, AIProviderEnum.STUB, api_key="test-key")
+        book = _make_book(session)
+        run = _make_run(session, book)
+        session.add(Recipe(book_id=book.id, name="Harbour Pie", order=1, instructions=["Stored"]))
+        session.commit()
+        book_id, run_id, book_dir = str(book.id), run.id, library / book.path
+    book_dir.mkdir(parents=True)
+    _write_epub(book_dir / "book.epub")
+    monkeypatch.setattr(
+        StubProvider, "extract_recipes", lambda *_args, **_kwargs: ([INVENTED_PIE], Usage())
+    )
+
+    with pytest.raises(ValueError, match="All 2 extracted recipes were rejected"):
+        extract_recipes_from_book_task(book_id, str(run_id))
+
+    with factory() as session:
+        run = session.get_one(TaskRun, run_id)
+        assert run.status == TaskStatus.FAILED
+        assert "All 2 extracted recipes were rejected" in run.errors[0]
+        assert run.detail["recipes_rejected"] == 2
+        [stored] = session.scalars(select(Recipe)).all()
+        assert stored.instructions == ["Stored"]
 
 
 def test_end_to_end_pdf_ocr_reuses_cache_and_reconciles(
