@@ -1,6 +1,6 @@
 ---
 name: implement-ticket
-description: Autonomously implement a Cookmarks GitHub issue end-to-end — set its Project Status to In progress, build in a Cookmarks sub-worktree, verify, ship a PR via the ship-it skill, record the result on the issue and set Status to In review. Use when the user asks to implement or carry out ticket work, such as "implement 62", "implement ticket 62" or "do the search ticket", including several issues at once. A ticket mention, question or discussion without an ask to implement is not a use of this skill.
+description: Autonomously implement a Cookmarks GitHub issue end-to-end — set its Project Status to In progress, build in a Cookmarks sub-worktree, verify, open a PR and get CI green, record the result on the issue and set Status to In review. Use when the user asks to implement or carry out ticket work, such as "implement 62", "implement ticket 62" or "do the search ticket", including several issues at once. A ticket mention, question or discussion without an ask to implement is not a use of this skill.
 ---
 
 # implement-ticket
@@ -9,8 +9,7 @@ Take a GitHub issue from Todo to an open PR, unattended. The user may be gone th
 run: **never block on a question** — the ticket is the communication channel. The end state
 is a green PR awaiting the user's review, with the ticket telling the full story.
 
-The ship-it skill owns the delivery tail (pre-flight checks, subagent review, PR, CI-green
-loop, frontend screenshots); this skill owns everything before and after it.
+If an orchestrator gave you this ticket, its rules win where they differ from this skill.
 
 ## Phase 0 — The ticket
 
@@ -68,13 +67,15 @@ loop, frontend screenshots); this skill owns everything before and after it.
 
 ## Phase 3 — Ship
 
-- Invoke the **ship-it** skill from the worktree: it handles dirty-tree commits,
-  pre-flight checks, the comprehensive subagent review, PR creation, and watching CI to
-  green. Let it run its full flow.
+- Run the checks that the change affects. Read your own diff and fix what you find.
+- Commit only the files you changed, by name. Push, then open the PR with
+  `gh pr create`: what changed and why, and how it was checked.
+- Watch CI with `gh pr checks --watch` and fix the cause of each failure. After three
+  failed attempts, stop and say so on the ticket.
 - PR body links the issue: `Closes #<n>` when merging completes its scope, `Refs #<n>`
   when work remains after merge.
-- If the diff touches frontend files, confirm the PR body actually carries the
-  screenshots ship-it takes — a frontend PR without screenshots is not done.
+- If the diff touches frontend files, save desktop and mobile screenshots locally and
+  give their paths in the close-out comment. Never upload them.
 
 ## Phase 4 — Close the loop on the issue
 
