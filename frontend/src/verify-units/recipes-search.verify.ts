@@ -1,23 +1,51 @@
 import RecipesSearch, { type RecipesSearchProps } from '$lib/components/RecipesSearch.svelte';
-import { keywordHref, type RecipeSummary } from '$lib/api/recipes';
+import { keywordHref, type RecipeSearchResult } from '$lib/api/recipes';
 import type { VerifiableUnit } from '$lib/verify/types';
 
 type Props = RecipesSearchProps;
 
-function recipe(over: Partial<RecipeSummary> = {}): RecipeSummary {
+function recipe(over: Partial<RecipeSearchResult> = {}): RecipeSearchResult {
 	return {
 		id: over.id ?? 'r1',
 		name: over.name ?? 'Dal Makhani',
 		book_id: over.book_id ?? 'b1',
 		book_title: over.book_title ?? 'Made in India',
 		book_author: over.book_author ?? 'Meera Sodha',
-		keywords: over.keywords ?? ['lentils', 'vegetarian']
+		keywords: over.keywords ?? ['lentils', 'vegetarian'],
+		other_versions: over.other_versions ?? []
 	};
 }
 
-const twoResults: RecipeSummary[] = [
+const twoResults: RecipeSearchResult[] = [
 	recipe({ id: 'r1', name: 'Dal Makhani' }),
 	recipe({ id: 'r2', name: 'Tarka Dal', keywords: ['lentils'] })
+];
+
+const groupedResults: RecipeSearchResult[] = [
+	recipe({
+		id: 'g1',
+		name: 'Garam Masala',
+		keywords: ['spice mix'],
+		other_versions: [
+			recipe({ id: 'g2', name: 'Garam masala', book_id: 'b2', book_title: 'Fresh India' })
+		]
+	}),
+	recipe({ id: 'r2', name: 'Tarka Dal', keywords: ['lentils'] }),
+	recipe({
+		id: 'n1',
+		name: 'Naan',
+		keywords: ['bread'],
+		other_versions: [
+			recipe({ id: 'n2', name: 'Naan', book_id: 'b2', book_title: 'Fresh India' }),
+			recipe({
+				id: 'n3',
+				name: 'NAAN',
+				book_id: 'b3',
+				book_title: 'East and West and Every Weeknight Supper In Between',
+				keywords: ['bread', 'quick', 'yoghurt', 'baking', 'vegetarian', 'side dish']
+			})
+		]
+	})
 ];
 
 const chips = [
@@ -112,6 +140,59 @@ const unit: VerifiableUnit<Props> = {
 				keywords: chips
 			},
 			act: ({ click }) => click('.rows .row .chip')
+		},
+		{
+			id: 'grouped-results',
+			description: 'versions of a recipe share one row, which counts the others',
+			props: {
+				status: 'results',
+				criteria: { q: 'a', sort: 'name', limit: 3, offset: 0 },
+				results: { total: 7, items: groupedResults, facets: chips },
+				keywords: chips
+			}
+		},
+		{
+			id: 'grouped-open',
+			description: 'opening a row lists the other versions under it, in place',
+			props: {
+				status: 'results',
+				criteria: { q: 'a', sort: 'name', limit: 3, offset: 0 },
+				results: { total: 7, items: groupedResults, facets: chips },
+				keywords: chips,
+				listPicker: {}
+			},
+			act: ({ click }) => click('.versions-toggle')
+		},
+		{
+			id: 'grouped-semantic-open',
+			description: 'an AI search groups versions the same way',
+			props: {
+				status: 'results',
+				mode: 'semantic',
+				criteria: { q: 'spice' },
+				results: { total: 3, items: groupedResults, facets: [] },
+				keywords: chips
+			},
+			act: ({ click }) => click('.versions-toggle')
+		},
+		{
+			id: 'grouped-select-close',
+			description: 'probe: closing a group whose versions are selected keeps only visible rows',
+			probe: true,
+			props: {
+				status: 'results',
+				criteria: { q: 'a', sort: 'name', limit: 3, offset: 0 },
+				results: { total: 7, items: groupedResults, facets: chips },
+				keywords: chips,
+				selection: { lists: [], onAdd: () => {}, onCreate: () => {} }
+			},
+			act: ({ click }) => {
+				click('.select-toggle');
+				click('.rows > .row:last-child .versions-toggle');
+				click('.rows > .row:last-child .versions input.select');
+				click('.rows > .row:first-child input.select');
+				click('.rows > .row:last-child .versions-toggle');
+			}
 		},
 		{
 			id: 'loading',
@@ -381,6 +462,51 @@ const unit: VerifiableUnit<Props> = {
 				if (buttons.length !== 2) return `expected 2 pager buttons, saw ${buttons.length}`;
 				const prev = buttons[0] as HTMLButtonElement;
 				return prev.disabled || 'previous should be disabled on the first page';
+			}
+		},
+		{
+			id: 'version-counts',
+			description: 'a grouped row says how many other versions it has; a lone recipe says nothing',
+			onlyFixtures: ['grouped-results'],
+			check: ({ root }) => {
+				const seen = [...root.querySelectorAll('.rows > .row')].map((row) => {
+					const toggle = row.querySelector('.versions-toggle');
+					return toggle ? `${toggle.textContent?.trim()} ${toggle.getAttribute('aria-expanded')}` : '-';
+				});
+				if (root.querySelector('.versions')) return 'versions shown before the row is opened';
+				if (!root.textContent?.includes('1–3 of 7')) return 'range should count grouped rows';
+				return (
+					seen.join('|') === '+ 1 other version false|-|+ 2 other versions false' || seen.join('|')
+				);
+			}
+		},
+		{
+			id: 'versions-open-in-place',
+			description: 'an opened row links each other version, with its book and the search context',
+			onlyFixtures: ['grouped-open', 'grouped-semantic-open'],
+			check: ({ root, contract }) => {
+				const first = root.querySelector('.rows > .row');
+				if (first?.querySelector('.versions-toggle')?.getAttribute('aria-expanded') !== 'true')
+					return 'toggle does not report the open state';
+				if (root.querySelectorAll('.versions').length !== 1) return 'other groups opened too';
+				const links = first.querySelectorAll('.versions .name');
+				const href = links[0]?.getAttribute('href') ?? '';
+				if (links.length !== 1 || !href.startsWith('/recipes/g2?')) return `version link=${href}`;
+				const context = contract.mode === 'semantic' ? 'semantic' : 'search';
+				if (!href.includes(`context=${context}`)) return `version link lost its context: ${href}`;
+				return (
+					first.querySelector('.versions .source')?.textContent?.includes('Fresh India') ||
+					'version does not name its book'
+				);
+			}
+		},
+		{
+			id: 'closed-group-drops-selection',
+			description: 'a selected version is let go when its group closes; visible rows stay selected',
+			onlyFixtures: ['grouped-select-close'],
+			check: ({ root, contract }) => {
+				if (root.querySelector('.versions')) return 'group still open';
+				return contract.selected === '1' || `selected=${contract.selected}`;
 			}
 		},
 		{

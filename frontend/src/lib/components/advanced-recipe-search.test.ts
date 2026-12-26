@@ -137,7 +137,8 @@ describe('advanced search draft', () => {
 							book_id: 'b1',
 							book_title: 'Book',
 							book_author: 'Author',
-							keywords: []
+							keywords: [],
+							other_versions: []
 						}
 					]
 				}

@@ -136,9 +136,15 @@ export const keywordSummarySchema = z.object({
 	recipe_count: z.number().int().nonnegative()
 });
 
+// A result row, with the author's other matching recipes of the same name.
+export const recipeSearchResultSchema = recipeSummarySchema.extend({
+	other_versions: z.array(recipeSummarySchema)
+});
+
 export const recipeSearchResultsSchema = z.object({
+	// Rows, not recipes: a group of versions counts once.
 	total: z.number().int().nonnegative(),
-	items: z.array(recipeSummarySchema),
+	items: z.array(recipeSearchResultSchema),
 	// Keywords most common among the matching recipes (selected ones excluded),
 	// so the chips can re-rank to what narrows the search further.
 	facets: z.array(keywordSummarySchema)
@@ -155,6 +161,7 @@ export const similarRecipesSchema = z.object({
 });
 
 export type RecipeSummary = z.infer<typeof recipeSummarySchema>;
+export type RecipeSearchResult = z.infer<typeof recipeSearchResultSchema>;
 export type RecipeSearchResults = z.infer<typeof recipeSearchResultsSchema>;
 export type KeywordSummary = z.infer<typeof keywordSummarySchema>;
 export type SimilarRecipesResponse = z.infer<typeof similarRecipesSchema>;
@@ -175,7 +182,7 @@ export async function fetchSimilarRecipes(
 
 // Mirrors SemanticSearchResults from GET /api/recipes/semantic (snake_case): a
 // semantic result is a recipe summary plus its cosine distance from the query.
-export const semanticResultSchema = recipeSummarySchema.extend({
+export const semanticResultSchema = recipeSearchResultSchema.extend({
 	distance: z.number()
 });
 
@@ -279,12 +286,14 @@ export function criteriaFromParams(p: URLSearchParams): SearchCriteria {
 	return c;
 }
 
-/** Search recipes. `fetchFn` is injectable for SSR/tests. */
+/** Search recipes, one row per group of versions. `fetchFn` is injectable for SSR/tests. */
 export async function searchRecipes(
 	criteria: SearchCriteria,
 	fetchFn: typeof fetch = fetch
 ): Promise<RecipeSearchResults> {
-	const res = await fetchFn(`/api/recipes?${criteriaToParams(criteria)}`);
+	const params = criteriaToParams(criteria);
+	params.set('group_versions', 'true');
+	const res = await fetchFn(`/api/recipes?${params}`);
 	if (!res.ok) throw new Error(`GET /api/recipes → ${res.status}`);
 	return recipeSearchResultsSchema.parse(await res.json());
 }
@@ -296,7 +305,11 @@ export async function searchSemantic(
 	limit = 30,
 	fetchFn: typeof fetch = fetch
 ): Promise<SemanticSearchResults> {
-	const params = new URLSearchParams({ q: q.trim(), limit: String(limit) });
+	const params = new URLSearchParams({
+		q: q.trim(),
+		limit: String(limit),
+		group_versions: 'true'
+	});
 	const res = await fetchFn(`/api/recipes/semantic?${params}`);
 	if (!res.ok) throw new Error(`GET /api/recipes/semantic → ${res.status}`);
 	return semanticSearchResultsSchema.parse(await res.json());

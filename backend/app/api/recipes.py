@@ -1,11 +1,24 @@
 import shlex
 import uuid
 from collections import OrderedDict
+from collections.abc import Iterable
 from time import monotonic
-from typing import Annotated, Literal
+from typing import Annotated, Literal, TypeVar
 
 from fastapi import APIRouter, HTTPException, Query, Response, status
-from sqlalchemy import String, case, column, func, literal_column, or_, over, select, table, text
+from sqlalchemy import (
+    String,
+    case,
+    column,
+    func,
+    literal_column,
+    or_,
+    over,
+    select,
+    table,
+    text,
+    type_coerce,
+)
 from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy.sql import Select
 from sqlalchemy.sql.elements import ColumnElement
@@ -31,6 +44,7 @@ from app.schemas.recipe import (
     RecipeDetail,
     RecipeFactRead,
     RecipeNeighbour,
+    RecipeSearchResult,
     RecipeSearchResults,
     RecipeSummary,
     RecipeViewState,
@@ -49,6 +63,8 @@ from app.services.views import forget_view, record_view
 from app.text import fold, normalise_keyword, stem
 
 router = APIRouter(tags=["recipes"])
+
+Id = TypeVar("Id", str, uuid.UUID)
 
 Sort = Literal["relevance", "random", "name", "recent", "book"]
 
@@ -86,6 +102,90 @@ def _summary(recipe: Recipe, book: Book) -> RecipeSummary:
         book_author=book.author,
         keywords=sorted(k.name for k in recipe.keywords),
     )
+
+
+def _group_versions(rows: Iterable[tuple[Id, str, str]]) -> list[list[Id]]:
+    """Collect ranked (id, name, author) rows into versions of the same recipe: one
+    author, one name, ignoring case and surrounding spaces. Groups take the position
+    of their best-ranked member. Without an author a recipe stands alone."""
+    groups: dict[object, list[Id]] = {}
+    for recipe_id, name, author in rows:
+        author_key = author.strip().casefold()
+        key = (author_key, name.strip().casefold()) if author_key else recipe_id
+        groups.setdefault(key, []).append(recipe_id)
+    return list(groups.values())
+
+
+def _grouped_page(
+    session: Session, conditions: list, order: list, offset: int, limit: int
+) -> tuple[int, list[RecipeSearchResult]]:
+    """One page of version groups and how many groups there are. Every match is read
+    in rank order, so a group is whole wherever its members rank. Grouping here costs
+    less than window functions in SQLite, which sort the matches again."""
+    ranked = session.execute(
+        # Ids stay raw strings: only the page's few need to become UUIDs.
+        select(type_coerce(Recipe.id, String), Recipe.name, Book.author)
+        .join(Book, Recipe.book_id == Book.id)
+        .where(*conditions)
+        .order_by(*order)
+    )
+    groups = _group_versions(ranked.tuples())
+    page = [[uuid.UUID(i) for i in group] for group in groups[offset : offset + limit]]
+    rows = session.execute(
+        select(Recipe, Book)
+        .join(Book, Recipe.book_id == Book.id)
+        .where(Recipe.id.in_([i for group in page for i in group]))
+        .options(selectinload(Recipe.keywords))
+    )
+    summaries = {recipe.id: _summary(recipe, book) for recipe, book in rows}
+    return len(groups), [
+        RecipeSearchResult(
+            **summaries[first].model_dump(), other_versions=[summaries[i] for i in others]
+        )
+        for first, *others in page
+    ]
+
+
+def _flat_page(
+    session: Session, conditions: list, order: list, offset: int, limit: int
+) -> tuple[int, list[RecipeSearchResult]]:
+    """One page of matching recipes, a row each, and how many match."""
+    # `count(*) OVER ()` sees the whole filtered set, so the page carries its own
+    # total and no second counting scan is needed. It is windowed over ids alone —
+    # widening it to the entities makes SQLite materialise every matching row.
+    page = (
+        select(Recipe.id.label("id"), over(func.count()).label("total"))
+        .join(Book, Recipe.book_id == Book.id)
+        .where(*conditions)
+        .order_by(*order)
+        .offset(offset)
+        .limit(limit)
+        .subquery()
+    )
+    rows = session.execute(
+        select(Recipe, Book, page.c.total)
+        .join(page, Recipe.id == page.c.id)
+        .join(Book, Recipe.book_id == Book.id)
+        .order_by(*order)
+        .options(selectinload(Recipe.keywords))
+    ).all()
+
+    # An empty page carries no total, so a result set that ends before the offset
+    # (or matches nothing at all) still has to count.
+    total = (
+        rows[0].total
+        if rows
+        else session.scalar(
+            select(func.count())
+            .select_from(Recipe)
+            .join(Book, Recipe.book_id == Book.id)
+            .where(*conditions)
+        )
+        or 0
+    )
+    return total, [
+        RecipeSearchResult(**_summary(recipe, book).model_dump()) for recipe, book, _ in rows
+    ]
 
 
 def _keyword_match(criterion: ColumnElement[bool]) -> ColumnElement[bool]:
@@ -256,6 +356,7 @@ def search_recipes(
     offset: Annotated[int, Query(ge=0)] = 0,
     all_recipes: Annotated[bool, Query(alias="all")] = False,
     filters: str | None = None,
+    group_versions: bool = False,
 ) -> RecipeSearchResults:
     # The page is empty until *something* is asked for: a typed query or any
     # filter. Filters count as a query, so a keyword/book/author alone returns
@@ -273,34 +374,11 @@ def search_recipes(
     filtered = select(Recipe.id).join(Book, Recipe.book_id == Book.id).where(*conditions)
     order = [*_search_order(q, sort, seed), Recipe.id]
 
-    # `count(*) OVER ()` sees the whole filtered set, so the page carries its own
-    # total and no second counting scan is needed. It is windowed over ids alone —
-    # widening it to the entities makes SQLite materialise every matching row.
-    page = (
-        select(Recipe.id.label("id"), over(func.count()).label("total"))
-        .join(Book, Recipe.book_id == Book.id)
-        .where(*conditions)
-        .order_by(*order)
-        .offset(offset)
-        .limit(limit)
-        .subquery()
-    )
-    rows = session.execute(
-        select(Recipe, Book, page.c.total)
-        .join(page, Recipe.id == page.c.id)
-        .join(Book, Recipe.book_id == Book.id)
-        .order_by(*order)
-        .options(selectinload(Recipe.keywords))
-    ).all()
-
-    # An empty page carries no total, so a result set that ends before the offset
-    # (or matches nothing at all) still has to count.
-    total = (
-        rows[0].total
-        if rows
-        else session.scalar(select(func.count()).select_from(filtered.subquery())) or 0
-    )
-    items = [_summary(recipe, book) for recipe, book, _ in rows]
+    # Versions sit in different books, so a search within one book has none to group.
+    if group_versions and book_id is None:
+        total, items = _grouped_page(session, conditions, order, offset, limit)
+    else:
+        total, items = _flat_page(session, conditions, order, offset, limit)
 
     # Facets: the keywords most common among the matching recipes, so the chips
     # can re-rank to what narrows further. Already-selected keywords are dropped
@@ -324,6 +402,7 @@ def semantic_search(
     user: CurrentUser,
     q: Annotated[str, Query()] = "",
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
+    group_versions: bool = False,
 ) -> SemanticSearchResults:
     # Empty query → the resting state: available, nothing asked for yet.
     query = q.strip()
@@ -366,6 +445,14 @@ def semantic_search(
                 distance=distance,
             )
         )
+    if group_versions:
+        results = {item.id: item for item in items}
+        items = [
+            results[first].model_copy(update={"other_versions": [results[i] for i in others]})
+            for first, *others in _group_versions(
+                (item.id, item.name, item.book_author) for item in items
+            )
+        ]
     return SemanticSearchResults(available=True, query=query, total=len(items), items=items)
 
 

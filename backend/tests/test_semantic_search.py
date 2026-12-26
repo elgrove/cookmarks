@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.models.book import Book
 from app.models.recipe import Recipe
 from app.services import embeddings
 from app.services.ai.base import EmbedTask
@@ -120,11 +121,37 @@ def test_endpoint_ranks_and_shapes_results(client: TestClient, session: Session)
         "book_title",
         "book_author",
         "keywords",
+        "other_versions",
         "distance",
     }
     # Distances are non-decreasing — closest first.
     distances = [item["distance"] for item in body["items"]]
     assert distances == sorted(distances)
+
+
+def test_endpoint_groups_versions_only_when_asked(client: TestClient, session: Session) -> None:
+    _configure_stub(session)
+    recipes = _seeded_recipes(session)
+    embeddings.embed_recipes(session, recipes)
+    target = next(r for r in recipes if r.name == "Recipe 0")
+    author = target.book.author.upper()
+    book = Book(calibre_id=901, title="Second Helping", author=author, path="")
+    book.recipes.append(Recipe(name=" recipe 0 ", order=0, instructions=[]))
+    session.add(book)
+    session.flush()
+    embeddings.embed_recipes(session, book.recipes)
+    session.commit()
+    params = {"q": embeddings.recipe_to_text(target), "limit": 100}
+
+    flat = client.get("/api/recipes/semantic", params=params).json()
+    grouped = client.get("/api/recipes/semantic", params=params | {"group_versions": True}).json()
+
+    assert flat["total"] == len(flat["items"]) == len(recipes) + 1
+    assert all(item["other_versions"] == [] for item in flat["items"])
+    assert grouped["total"] == len(grouped["items"]) == len(recipes)
+    top = grouped["items"][0]
+    assert top["id"] == str(target.id)
+    assert [v["book_title"] for v in top["other_versions"]] == ["Second Helping"]
 
 
 def test_recipe_nav_semantic_order(client: TestClient, session: Session) -> None:

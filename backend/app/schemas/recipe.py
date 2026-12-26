@@ -35,6 +35,14 @@ class RecipeSummary(BaseModel):
     keywords: list[str]
 
 
+class RecipeSearchResult(RecipeSummary):
+    """A search result row. In a grouped search ``other_versions`` holds the rest of
+    the matching recipes by the same author under the same name, best-ranked first;
+    otherwise it is empty and each recipe has its own row."""
+
+    other_versions: list[RecipeSummary] = []
+
+
 class KeywordSummary(BaseModel):
     """A keyword and how many recipes carry it — drives the filter chips.
 
@@ -54,10 +62,12 @@ class RecipeSearchResults(BaseModel):
     ``facets`` are the keywords most common among the recipes matching the
     current criteria (selected keywords excluded), so the chip list can re-rank
     to what narrows the search further. Empty on the resting state.
+
+    ``total`` counts rows, so a grouped search counts each group once.
     """
 
     total: int
-    items: list[RecipeSummary]
+    items: list[RecipeSearchResult]
     facets: list[KeywordSummary] = []
 
 
@@ -73,7 +83,7 @@ class SimilarRecipes(BaseModel):
     items: list[RecipeSummary]
 
 
-class SemanticResult(RecipeSummary):
+class SemanticResult(RecipeSearchResult):
     """A semantic-search result row: a recipe summary plus its cosine distance from
     the query (smaller is closer). Same shape as a keyword result, so the frontend
     renders both as the same text-first row."""
