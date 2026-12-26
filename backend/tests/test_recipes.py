@@ -291,11 +291,15 @@ def test_versions_count_only_what_matches(
     assert [_titles(i) for i in items if i["other_versions"]] == [["Second", "Third"]]
 
 
-def test_one_book_search_is_unchanged_by_grouping(client: TestClient, versions: None) -> None:
-    book_id = _book_id(client, "Third")
-    assert _search(client, book_id=book_id, group_versions=True) == _search(
-        client, book_id=book_id
-    )
+def test_one_book_search_is_unchanged_by_grouping(
+    client: TestClient, session: Session, versions: None
+) -> None:
+    book = session.scalars(select(Book).where(Book.title == "Third")).one()
+    book.recipes.append(Recipe(name="GARAM MASALA", order=2, instructions=[]))
+    session.commit()
+    grouped = _search(client, book_id=str(book.id), group_versions=True)
+    assert grouped["total"] == 3
+    assert grouped == _search(client, book_id=str(book.id))
 
 
 def test_every_version_is_reachable_by_pager(client: TestClient, versions: None) -> None:

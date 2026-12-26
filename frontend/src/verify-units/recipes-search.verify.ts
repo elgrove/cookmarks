@@ -176,6 +176,52 @@ const unit: VerifiableUnit<Props> = {
 			act: ({ click }) => click('.versions-toggle')
 		},
 		{
+			id: 'grouped-next-page',
+			description: 'probe: an open group closes when the page changes',
+			probe: true,
+			props: {
+				status: 'results',
+				criteria: { q: 'a', sort: 'name', limit: 3, offset: 0 },
+				results: { total: 7, items: groupedResults, facets: chips },
+				keywords: chips
+			},
+			act: ({ click }) => {
+				click('.versions-toggle');
+				click('.pager .page-btn:last-child');
+			}
+		},
+		{
+			id: 'grouped-switch-to-ai',
+			description: 'probe: an open group closes when the search switches to AI',
+			probe: true,
+			props: {
+				status: 'results',
+				criteria: { q: 'a', sort: 'name', limit: 3, offset: 0 },
+				results: { total: 7, items: groupedResults, facets: chips },
+				keywords: chips
+			},
+			act: ({ click }) => {
+				click('.versions-toggle');
+				click('.ib-ai');
+			}
+		},
+		{
+			id: 'grouped-control-names',
+			description: 'an open group in select mode, with the list control on every row',
+			props: {
+				status: 'results',
+				criteria: { q: 'a', sort: 'name', limit: 3, offset: 0 },
+				results: { total: 7, items: groupedResults, facets: chips },
+				keywords: chips,
+				listPicker: {},
+				selection: { lists: [], onAdd: () => {}, onCreate: () => {} }
+			},
+			act: ({ click }) => {
+				click('.select-toggle');
+				click('.rows > .row:last-child .versions-toggle');
+			}
+		},
+		{
 			id: 'grouped-select-close',
 			description: 'probe: closing a group whose versions are selected keeps only visible rows',
 			probe: true,
@@ -498,6 +544,40 @@ const unit: VerifiableUnit<Props> = {
 					first.querySelector('.versions .source')?.textContent?.includes('Fresh India') ||
 					'version does not name its book'
 				);
+			}
+		},
+		{
+			id: 'new-results-close-groups',
+			description: 'a new page or mode starts with every group closed',
+			onlyFixtures: ['grouped-next-page', 'grouped-switch-to-ai'],
+			check: ({ root, contract, fixture }) => {
+				const mode = fixture.id === 'grouped-switch-to-ai' ? 'semantic' : 'keyword';
+				if (contract.mode !== mode) return `mode=${contract.mode}`;
+				if (!root.querySelector('.versions-toggle')) return 'no grouped rows to check';
+				return (
+					root.querySelector('.versions, .versions-toggle[aria-expanded="true"]') === null ||
+					'a group stayed open'
+				);
+			}
+		},
+		{
+			id: 'grouped-controls-name-the-book',
+			description: 'controls on same-named rows say which book they act on; a lone row is unchanged',
+			onlyFixtures: ['grouped-control-names'],
+			check: ({ root, props }) => {
+				const labels = [...root.querySelectorAll('.rows [aria-label]')].map((el) =>
+					el.getAttribute('aria-label')
+				);
+				const [, lone, naan] = props.results?.items ?? [];
+				const names = [
+					lone.name,
+					...[naan, ...naan.other_versions].map((r) => `${r.name} from ${r.book_title}`)
+				];
+				for (const name of names)
+					for (const label of [`Select ${name}`, `Add ${name} to a list`])
+						if (labels.filter((l) => l === label).length !== 1)
+							return `expected one control named "${label}"`;
+				return true;
 			}
 		},
 		{

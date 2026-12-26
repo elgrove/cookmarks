@@ -176,6 +176,12 @@
 		}
 	}
 
+	// A new result set starts with nothing selected and every group closed.
+	function resetRows(): void {
+		selectedRows = [];
+		openGroups = [];
+	}
+
 	// Mobile collapses the sort/keyword controls behind a "Filters"
 	// disclosure to save vertical space; the count keeps applied filters visible
 	// while collapsed. Desktop shows everything and ignores `filtersOpen` (CSS).
@@ -337,7 +343,7 @@
 	// filter, the magnifier) routes through here and switches the box to keyword
 	// mode, so the filters always describe what's on screen.
 	function emitKeyword(resetOffset = true): void {
-		selectedRows = [];
+		resetRows();
 		searchMode = 'keyword';
 		if (resetOffset) {
 			offset = 0;
@@ -362,7 +368,7 @@
 	// mode (the lightbulb / Enter-on-the-idea side). Disabled while the box is empty.
 	function runSemantic(): void {
 		if (!query.trim()) return;
-		selectedRows = [];
+		resetRows();
 		// Cancel any pending debounced keyword search from earlier typing.
 		clearTimeout(debounce);
 		searchMode = 'semantic';
@@ -435,6 +441,7 @@
 		selectable={selectMode}
 		selected={selectedRows.includes(r.id)}
 		onSelect={(on) => toggleRow(r.id, on)}
+		inGroup={!group || group.other_versions.length > 0}
 		versionCount={group?.other_versions.length}
 		versionsOpen={openGroups.includes(r.id)}
 		onToggleVersions={() => group && toggleVersions(group)}

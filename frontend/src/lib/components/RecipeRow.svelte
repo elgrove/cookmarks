@@ -34,7 +34,8 @@
 	// through `onSelect` — a deliberate, mode-scoped exception to DESIGN §5's
 	// "no leading number" (the resting row is unchanged).
 	// `versionCount` offers the recipe's other versions, which `versions` renders as
-	// rows of their own under this one while `versionsOpen`.
+	// rows of their own under this one while `versionsOpen`. `inGroup` marks a row
+	// that shares its name with others, so its controls name the book as well.
 	let {
 		id,
 		name,
@@ -49,6 +50,7 @@
 		selectable = false,
 		selected = false,
 		onSelect,
+		inGroup = false,
 		versionCount = 0,
 		versionsOpen = false,
 		onToggleVersions,
@@ -61,12 +63,14 @@
 		selectable?: boolean;
 		selected?: boolean;
 		onSelect?: (selected: boolean) => void;
+		inGroup?: boolean;
 		versionCount?: number;
 		versionsOpen?: boolean;
 		onToggleVersions?: () => void;
 		versions?: Snippet;
 	} = $props();
 
+	let controlName = $derived(inGroup ? `${name} from ${bookTitle}` : name);
 	let versionLabel = $derived(
 		`+ ${versionCount} other ${versionCount === 1 ? 'version' : 'versions'}`
 	);
@@ -93,7 +97,7 @@
 				class="select"
 				type="checkbox"
 				checked={selected}
-				aria-label={`Select ${name}`}
+				aria-label={`Select ${controlName}`}
 				onchange={(e) => onSelect?.(e.currentTarget.checked)}
 			/>
 		{/if}
@@ -123,7 +127,7 @@
 		{#if listPicker}
 			<RowListPicker
 				recipeId={id}
-				recipeName={name}
+				recipeName={controlName}
 				api={listPicker.api}
 				onMembershipChange={(listId, contains) =>
 					listPicker?.onMembershipChange?.(id, listId, contains)}
