@@ -42,7 +42,13 @@ from app.services.ai import (
 from app.services.extraction import graph
 from app.services.extraction.graph import get_extraction_graph
 from app.services.extraction.state import ExtractionState
-from app.services.extraction.utils import deduplicate_recipes_by_title, find_decorative_images
+from app.services.extraction.utils import (
+    MIN_SOURCE_SUPPORT,
+    deduplicate_recipes_by_title,
+    find_decorative_images,
+    source_support,
+    source_words,
+)
 from app.tasks.extraction import (
     _classify_new_keywords,
     _finalise_result,
@@ -125,7 +131,10 @@ _OPF_XML = """<?xml version="1.0"?>
 
 
 def _write_epub(path: Path) -> None:
-    chapter = "<html><body><h1>Recipe</h1><p>Some cooking text {}</p></body></html>"
+    chapter = (
+        "<html><body><h1>Recipe</h1><p>Mix flour, sugar and butter, then bake batch {} until "
+        "golden</p></body></html>"
+    )
     with zipfile.ZipFile(path, "w") as z:
         z.writestr("mimetype", "application/epub+zip")
         z.writestr("META-INF/container.xml", _CONTAINER_XML)
@@ -359,9 +368,197 @@ def test_deduplicate_recipes_keeps_fullest_in_first_position() -> None:
         recipeIngredients=[RecipeIngredientData(text="spice"), RecipeIngredientData(text="onion")],
         recipeInstructions=["Cook the onions until soft.", "Add the spice."],
     )
-    result = deduplicate_recipes_by_title([short, other, full])
+    result = deduplicate_recipes_by_title([(short, 1.0), (other, 1.0), (full, 0.98)])
     assert [recipe.name for recipe in result] == ["Curry", "Rice"]
     assert [line.text for line in result[0].ingredients] == ["spice", "onion"]
+
+
+def _recipe(name: str, ingredients: list[str], instructions: list[str]) -> RecipeData:
+    return RecipeData(
+        name=name,
+        recipeIngredients=[RecipeIngredientData(text=text) for text in ingredients],
+        recipeInstructions=instructions,
+    )
+
+
+REAL_PIE = _recipe(
+    "Harbour Pie",
+    ["400g smoked haddock", "2 leeks, sliced", "50g butter", "300ml milk"],
+    ["Poach the haddock in the milk.", "Soften the leeks in butter, top with mash and bake."],
+)
+INVENTED_PIE = _recipe(
+    "Harbour Pie",
+    ["500g cod fillet", "1 onion, chopped", "2 tbsp olive oil", "1 sheet puff pastry"],
+    ["Fry the onion in the oil until golden.", "Add the cod, cover with pastry and cook for 1 hour."],
+)
+PIE_PAGE = """<html><body><h2>Harbour Pie</h2>
+<p>400g smoked haddock</p><p>2 leeks, sliced</p><p>50g butter</p><p>300ml milk</p>
+<p><span>P</span>oach the haddock in the milk. Soften the leeks in butter, top with mash and
+bake.</p></body></html>"""
+MENU_PAGE = """<html><body><h2>Suppers for winter</h2><p>Harbour Pie</p><p>Onion Tart</p>
+<p>Cod with Lentils</p><p>Baked Quinces</p></body></html>"""
+
+
+@pytest.mark.parametrize(
+    ("source", "recipe"),
+    [
+        pytest.param(
+            "<h1>Index</h1><p>cod 12, 40</p><p>Harbour Pie 88</p><p>onion tart 91</p>"
+            "<p>olive oil 7</p><p>puff pastry 90</p>",
+            INVENTED_PIE,
+            id="index",
+        ),
+        pytest.param(
+            "<p>Every winter my aunt carried her Harbour Pie down to the boats. We ate it on the "
+            "wall with cold hands, and she told us which of the crews still owed her money.</p>",
+            INVENTED_PIE,
+            id="story",
+        ),
+        pytest.param(
+            "<h1>How to say it</h1><p>Harbour Pie: Pastai Harbwr, pass-tie harb-oor</p>"
+            "<p>Onion Tart: Tarten Nionod, tar-ten nee-on-od</p>",
+            _recipe("Harbour Pie", ["Pastai Harbwr"], ["Pass-tie harb-oor"]),
+            id="pronunciation-guide",
+        ),
+    ],
+)
+def test_invented_recipes_are_not_supported(source: str, recipe: RecipeData) -> None:
+    assert source_support(recipe, source_words(source)) < MIN_SOURCE_SUPPORT
+
+
+@pytest.mark.parametrize(
+    ("source", "recipe"),
+    [
+        pytest.param(PIE_PAGE, REAL_PIE, id="verbatim-with-drop-cap"),
+        pytest.param(
+            "<h2>Bean Pot</h2><p>½ cup dried white beans</p><p>1 lb tomatoes, chopped</p>"
+            "<p>3 cloves of garlic</p><p>Soak the beans overnight, then drain them. Simmer with "
+            "the tomatoes and garlic for about two hours, stirring occasionally, until tender.</p>",
+            _recipe(
+                "Bean Pot",
+                ["100g dried white beans", "450g chopped tomatoes", "3 garlic cloves"],
+                ["Drain the soaked beans.", "Simmer for 2 hours with tomatoes and garlic."],
+            ),
+            id="reworded-with-converted-units",
+        ),
+        pytest.param(
+            "<p>For a quick supper I take a few ripe figs, tear them open and lay them over thick "
+            "slices of toasted sourdough. A little ricotta underneath, honey on top, and a "
+            "scattering of thyme. Nothing else is needed.</p>",
+            _recipe(
+                "Figs On Toast",
+                ["ripe figs", "sourdough", "ricotta", "honey", "thyme"],
+                ["Tear the figs over toasted sourdough and ricotta.", "Top with honey and thyme."],
+            ),
+            id="prose",
+        ),
+    ],
+)
+def test_real_recipes_are_supported(source: str, recipe: RecipeData) -> None:
+    assert source_support(recipe, source_words(source)) >= MIN_SOURCE_SUPPORT
+
+
+def test_support_needs_the_words_together_in_one_passage() -> None:
+    """A long chapter holds most cooking words somewhere, so scattered matches do not count."""
+    words = source_words(PIE_PAGE)
+    scattered = [filler for word in words for filler in [word, *["unrelated"] * 40]]
+    assert source_support(REAL_PIE, words) == 1.0
+    assert source_support(REAL_PIE, scattered) < MIN_SOURCE_SUPPORT
+
+
+def test_deduplicate_recipes_keeps_the_best_supported_version() -> None:
+    longer_but_weaker = INVENTED_PIE.model_copy(update={"instructions": ["Cook slowly. " * 50]})
+    versions = [(REAL_PIE, 1.0), (longer_but_weaker, 0.6)]
+    assert deduplicate_recipes_by_title(versions) == [REAL_PIE]
+    assert deduplicate_recipes_by_title(versions[::-1]) == [REAL_PIE]
+
+
+def test_deduplicate_recipes_keeps_a_complete_version_over_a_fragment() -> None:
+    """A block or page window can cut a recipe short. What is left is copied word for word,
+    so its support is higher than that of a complete version with converted units."""
+    fragment = _recipe("Harbour Pie", ["400g smoked haddock", "2 leeks, sliced"], ["Poach the"])
+    for versions in ([(fragment, 1.0), (REAL_PIE, 0.86)], [(REAL_PIE, 0.86), (fragment, 1.0)]):
+        assert deduplicate_recipes_by_title(versions) == [REAL_PIE]
+
+
+def test_stub_recipes_quote_visible_text_only() -> None:
+    page = PIE_PAGE.replace(
+        "<html>",
+        "<html><head><title>A Long Cookbook Title</title><style>@page { margin-bottom: 5pt; "
+        "margin-top: 5pt } div#book-inner p { font-size: 1em; line-height: 2 }</style></head>",
+    )
+    [recipe], _ = StubProvider(api_key="").extract_recipes(page, model="stub-extract")
+    assert source_support(recipe, source_words(page)) == 1.0
+
+
+@pytest.mark.parametrize("method", ["file", "block", "pdf"])
+def test_extraction_rejects_an_invented_late_duplicate(
+    db: sessionmaker[Session],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    method: str,
+) -> None:
+    epub_path = tmp_path / "book.epub"
+    # Enough files for the real page and the menu page to fall in different blocks.
+    pages = [PIE_PAGE, *["<p>Notes on the coast.</p>"] * 18, MENU_PAGE]
+    files = [f"chapter{number}.xhtml" for number in range(len(pages))]
+    with zipfile.ZipFile(epub_path, "w") as epub:
+        for name, page in zip(files, pages, strict=True):
+            epub.writestr(name, page)
+
+    def extract(_self: Any, content: str, model: str) -> tuple[list[RecipeData], Usage]:
+        if "haddock" in content:
+            return [REAL_PIE], Usage()
+        return ([INVENTED_PIE] if "Harbour Pie" in content else []), Usage()
+
+    monkeypatch.setattr(StubProvider, "extract_recipes", extract)
+    with db() as session:
+        upsert_provider_config(session, AIProviderEnum.STUB, api_key="test-key")
+        run = _make_run(session, _make_book(session))
+        run_id = run.id
+        state: ExtractionState = {"report_id": str(run_id), "book_id": str(run.book_id)}
+
+    if method == "pdf":
+        # One page more than a window holds, so the menu page is only in the second window.
+        page_text = [PIE_PAGE, *["Notes on the coast."] * (graph.WINDOW_PAGES - 1), MENU_PAGE]
+        monkeypatch.setattr(graph, "ocr_book", lambda *_args, **_kwargs: page_text)
+        state["page_count"] = len(page_text)
+        first = graph.WINDOW_PAGES - graph.OVERLAP_PAGES + 1
+        node, source = graph.extract_pdf, f"pages {first}-{len(page_text)}"
+    else:
+        state["epub_path"], state["chapter_files"] = str(epub_path), files
+        node, source = {
+            "file": (graph.extract_file, "chapter19.xhtml"),
+            "block": (graph.extract_block, "block 16"),
+        }[method]
+    raw_recipes = node(state)["raw_recipes"]
+
+    assert [recipe["name"] for recipe in raw_recipes] == ["Harbour Pie"]
+    assert raw_recipes[0]["recipeInstructions"] == REAL_PIE.instructions
+    with db() as session:
+        detail = session.get_one(TaskRun, run_id).detail
+    assert detail["recipes_rejected"] == 1
+    assert detail["rejected_recipes"][0]["name"] == "Harbour Pie"
+    assert detail["rejected_recipes"][0]["source"] == source
+    assert f"Rejected recipe 'Harbour Pie' from {source}" in caplog.text
+
+
+def test_finalise_reports_a_run_that_lost_most_of_its_recipes(db: sessionmaker[Session]) -> None:
+    with db() as session:
+        run = _make_run(session, _make_book(session))
+        run.detail = {"recipes_rejected": 2}
+        session.commit()
+        run_id = run.id
+    raw = REAL_PIE.model_dump(by_alias=True)
+
+    graph.finalise({"report_id": str(run_id), "raw_recipes": [raw]})
+
+    with db() as session:
+        run = session.get_one(TaskRun, run_id)
+        assert run.status == TaskStatus.DONE
+        assert len(run.errors) == 1
+        assert "Rejected 2 extracted recipes" in run.errors[0]
 
 
 def test_check_if_can_match_images_model_override(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -859,6 +1056,36 @@ def test_end_to_end_stub_review_then_resume(e2e: tuple[sessionmaker[Session], Pa
         run = s.scalars(select(TaskRun)).one()
         assert run.status == TaskStatus.DONE
         assert run.recipes_found == 2
+
+
+def test_end_to_end_run_fails_when_every_recipe_is_rejected(
+    e2e: tuple[sessionmaker[Session], Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The run must fail, not pause to ask about photos, and must keep the stored recipes."""
+    factory, library = e2e
+    with factory() as session:
+        upsert_provider_config(session, AIProviderEnum.STUB, api_key="test-key")
+        book = _make_book(session)
+        run = _make_run(session, book)
+        session.add(Recipe(book_id=book.id, name="Harbour Pie", order=1, instructions=["Stored"]))
+        session.commit()
+        book_id, run_id, book_dir = str(book.id), run.id, library / book.path
+    book_dir.mkdir(parents=True)
+    _write_epub(book_dir / "book.epub")
+    monkeypatch.setattr(
+        StubProvider, "extract_recipes", lambda *_args, **_kwargs: ([INVENTED_PIE], Usage())
+    )
+
+    with pytest.raises(ValueError, match="All 2 extracted recipes were rejected"):
+        extract_recipes_from_book_task(book_id, str(run_id))
+
+    with factory() as session:
+        run = session.get_one(TaskRun, run_id)
+        assert run.status == TaskStatus.FAILED
+        assert "All 2 extracted recipes were rejected" in run.errors[0]
+        assert run.detail["recipes_rejected"] == 2
+        [stored] = session.scalars(select(Recipe)).all()
+        assert stored.instructions == ["Stored"]
 
 
 def test_end_to_end_pdf_ocr_reuses_cache_and_reconciles(

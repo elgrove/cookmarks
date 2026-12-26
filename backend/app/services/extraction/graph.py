@@ -31,10 +31,13 @@ from app.services.epub import (
 from app.services.extraction.review import REVIEW_QUESTION
 from app.services.extraction.state import ExtractionState
 from app.services.extraction.utils import (
+    MIN_SOURCE_SUPPORT,
     build_image_path_lookup,
     deduplicate_recipes_by_title,
     find_decorative_images,
     resolve_image_path_in_epub,
+    source_support,
+    source_words,
 )
 from app.services.pdf import ocr_book, page_count
 from app.services.rate_limiter import RateLimitedExecutor
@@ -62,6 +65,35 @@ def _apply_usage(run: TaskRun, usage: Usage) -> None:
         run.input_tokens = (run.input_tokens or 0) + usage.input_tokens
     if usage.output_tokens is not None:
         run.output_tokens = (run.output_tokens or 0) + usage.output_tokens
+
+
+def _score_support(recipes: list[RecipeData], content: str) -> list[tuple[RecipeData, float]]:
+    """Pair each recipe with its support in the exact content the model was given."""
+    words = source_words(content)
+    return [(recipe, source_support(recipe, words)) for recipe in recipes]
+
+
+def _select_recipes(run: TaskRun, found: list[tuple[str, RecipeData, float]]) -> list[RecipeData]:
+    """Reject recipes their source does not support, then keep one version per title.
+    `found` holds (source label, recipe, support) in book order. Rejections are logged and
+    replace any that an earlier extraction pass recorded on the run."""
+    supported: list[tuple[RecipeData, float]] = []
+    rejected: list[dict] = []
+    for source, recipe, support in found:
+        if support >= MIN_SOURCE_SUPPORT:
+            supported.append((recipe, support))
+            continue
+        logger.warning(
+            f"Rejected recipe {recipe.name!r} from {source}: ingredients and method are not "
+            f"supported by the source text (support {support:.2f}, minimum {MIN_SOURCE_SUPPORT})"
+        )
+        rejected.append({"name": recipe.name, "source": source, "support": round(support, 2)})
+    run.detail = {
+        **run.detail,
+        "recipes_rejected": len(rejected),
+        "rejected_recipes": rejected,
+    }
+    return deduplicate_recipes_by_title(supported)
 
 
 def analyse_epub(state: ExtractionState) -> dict:
@@ -205,7 +237,7 @@ def extract_pdf(state: ExtractionState) -> dict:
 
         def process_window(
             index: int, bounds: tuple[int, int]
-        ) -> tuple[int, str, list[RecipeData], Usage]:
+        ) -> tuple[int, str, list[tuple[RecipeData, float]], Usage]:
             first, last = bounds
             content = "\n\n".join(
                 f"[PAGE {page_number}]\n{page_text[page_number - start]}"
@@ -213,9 +245,9 @@ def extract_pdf(state: ExtractionState) -> dict:
             )
             with rate_limiter:
                 recipes, usage = provider.extract_recipes(content, model=extraction_model)
-            return index, f"pages {first}-{last}", recipes, usage
+            return index, f"pages {first}-{last}", _score_support(recipes, content), usage
 
-        found: list[tuple[int, RecipeData]] = []
+        found: list[tuple[int, str, RecipeData, float]] = []
         processed = list(run.chapters_processed)
         with ThreadPoolExecutor(max_workers=settings.extraction_threads) as executor:
             futures = {
@@ -226,12 +258,13 @@ def extract_pdf(state: ExtractionState) -> dict:
                 index, label, recipes, usage = future.result()
                 processed.append(label)
                 _apply_usage(run, usage)
-                found.extend((index, recipe) for recipe in recipes)
+                found.extend((index, label, recipe, support) for recipe, support in recipes)
                 run.chapters_processed = processed
                 session.commit()
 
         found.sort(key=lambda item: item[0])
-        recipes = deduplicate_recipes_by_title([recipe for _, recipe in found])
+        recipes = _select_recipes(run, [item[1:] for item in found])
+        session.commit()
         raw_recipes: list[dict] = []
         for order, recipe in enumerate(recipes, start=1):
             data = recipe.model_dump(by_alias=True)
@@ -276,7 +309,7 @@ def extract_file(state: ExtractionState) -> dict:
 
         def process_chapter(
             chapter_index: int, file_path: str
-        ) -> tuple[int, str, list[RecipeData], Usage]:
+        ) -> tuple[int, str, list[tuple[RecipeData, float]], Usage]:
             try:
                 with zipfile.ZipFile(epub_path, "r") as epub:
                     html_content = epub.read(file_path).decode("utf-8")
@@ -285,12 +318,12 @@ def extract_file(state: ExtractionState) -> dict:
                     recipes, usage = provider.extract_recipes(html_content, model=model)
 
                 logger.info(f"Found {len(recipes)} recipes in {file_path}")
-                return (chapter_index, file_path, recipes, usage)
+                return (chapter_index, file_path, _score_support(recipes, html_content), usage)
             except Exception as e:
                 logger.error(f"Error processing {file_path}: {e}")
                 return (chapter_index, file_path, [], _EMPTY_USAGE)
 
-        all_recipes: list[tuple[int, RecipeData]] = []
+        all_recipes: list[tuple[int, str, RecipeData, float]] = []
         processed = list(run.chapters_processed)
         with ThreadPoolExecutor(max_workers=settings.extraction_threads) as executor:
             futures = {
@@ -303,13 +336,14 @@ def extract_file(state: ExtractionState) -> dict:
                     chapter_index, processed_path, recipes, usage = future.result()
                     processed.append(processed_path)
                     _apply_usage(run, usage)
-                    for recipe in recipes:
-                        all_recipes.append((chapter_index, recipe))
+                    for recipe, support in recipes:
+                        all_recipes.append((chapter_index, processed_path, recipe, support))
                 except Exception as e:
                     logger.error(f"Error processing future: {e}")
 
         all_recipes.sort(key=lambda x: x[0])
-        raw_recipes = [recipe.model_dump(by_alias=True) for _, recipe in all_recipes]
+        selected = _select_recipes(run, [item[1:] for item in all_recipes])
+        raw_recipes = [recipe.model_dump(by_alias=True) for recipe in selected]
 
         run.chapters_processed = processed
         session.commit()
@@ -347,7 +381,7 @@ def extract_block(state: ExtractionState) -> dict:
 
         def process_block(
             block_info: tuple[int, list[str]],
-        ) -> tuple[int, list[str], list[RecipeData], Usage]:
+        ) -> tuple[int, list[str], list[tuple[RecipeData, float]], Usage]:
             block_index, block = block_info
             logger.info(f"Processing block {block_index + 1}/{len(blocks)} ({len(block)} chapters)")
             block_content = get_block_content(epub_path, block)
@@ -360,9 +394,9 @@ def extract_block(state: ExtractionState) -> dict:
                 recipes, usage = provider.extract_recipes(block_content, model=model)
 
             logger.info(f"Found {len(recipes)} recipes in block {block_index + 1}")
-            return (block_index, block, recipes, usage)
+            return (block_index, block, _score_support(recipes, block_content), usage)
 
-        all_recipes: list[tuple[int, RecipeData]] = []
+        all_recipes: list[tuple[int, str, RecipeData, float]] = []
         processed = list(run.chapters_processed)
         with ThreadPoolExecutor(max_workers=settings.extraction_threads) as executor:
             futures = {
@@ -374,15 +408,15 @@ def extract_block(state: ExtractionState) -> dict:
                     block_index, block_chapters, recipes, usage = future.result()
                     processed.extend(block_chapters)
                     _apply_usage(run, usage)
-                    for recipe in recipes:
-                        all_recipes.append((block_index, recipe))
+                    label = f"block {block_index + 1}"
+                    for recipe, support in recipes:
+                        all_recipes.append((block_index, label, recipe, support))
                 except Exception as e:
                     logger.error(f"Error processing block: {e}")
 
         all_recipes.sort(key=lambda x: x[0])
-        recipe_objects = [recipe for _, recipe in all_recipes]
-        deduplicated = deduplicate_recipes_by_title(recipe_objects)
-        raw_recipes = [recipe.model_dump(by_alias=True) for recipe in deduplicated]
+        selected = _select_recipes(run, [item[1:] for item in all_recipes])
+        raw_recipes = [recipe.model_dump(by_alias=True) for recipe in selected]
 
         run.chapters_processed = processed
         session.commit()
@@ -397,6 +431,14 @@ def extract_block(state: ExtractionState) -> dict:
 def validate(state: ExtractionState) -> dict:
     raw_recipes = state.get("raw_recipes", [])
     logger.info(f"Validation: Found {len(raw_recipes)} recipes")
+    with SessionLocal() as session:
+        rejected = _load_run(session, state["report_id"]).detail.get("recipes_rejected", 0)
+    if rejected and not raw_recipes:
+        # Fail before the photo question: photos are not the problem. Failing leaves the
+        # book's stored recipes as they were.
+        raise ValueError(
+            f"All {rejected} extracted recipes were rejected: none is supported by the book text"
+        )
     return {}
 
 
@@ -477,6 +519,14 @@ def finalise(state: ExtractionState) -> dict:
 
     with SessionLocal() as session:
         run = _load_run(session, state["report_id"])
+        rejected = run.detail.get("recipes_rejected", 0)
+        if rejected > len(raw_recipes):
+            message = (
+                f"Rejected {rejected} extracted recipes that the book text does not support, "
+                f"more than the {len(raw_recipes)} kept. Check this book."
+            )
+            logger.warning(message)
+            run.errors = [*run.errors, message]
         run.recipes_found = len(raw_recipes)
         run.completed_at = datetime.now(UTC)
         run.status = TaskStatus.DONE

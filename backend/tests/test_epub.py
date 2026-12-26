@@ -116,3 +116,95 @@ def test_one_recipe_per_file_book_is_not_pruned_to_its_essay_chapters(tmp_path: 
 
     assert "OEBPS/35-recipe35.xhtml" in selected
     assert len(selected) == len(names) - 1
+
+
+def _write_epub_pages(
+    path: Path, pages: dict[str, str], contents: list[tuple[str, str]]
+) -> Path:
+    items = "".join(
+        f'<item id="i{n}" href="{name}" media-type="application/xhtml+xml"/>'
+        for n, name in enumerate(pages)
+    )
+    refs = "".join(f'<itemref idref="i{n}"/>' for n in range(len(pages)))
+    points = "".join(
+        f"<navPoint><navLabel><text>{label}</text></navLabel><content src='{src}'/></navPoint>"
+        for label, src in contents
+    )
+    with zipfile.ZipFile(path, "w") as epub:
+        epub.writestr("META-INF/container.xml", CONTAINER_XML)
+        epub.writestr(
+            "OEBPS/content.opf",
+            f"<package><manifest>{items}</manifest><spine>{refs}</spine></package>",
+        )
+        epub.writestr("OEBPS/toc.ncx", f"<ncx><navMap>{points}</navMap></ncx>")
+        for name, page in pages.items():
+            epub.writestr(f"OEBPS/{name}", f"<html>{page}</html>")
+    return path
+
+
+RECIPE = "<p>Mix flour, water and salt, then bake.</p>"
+RECIPE_PAGE = f"<body><h1>Breads</h1>{RECIPE * 20}</body>"
+
+
+@pytest.mark.parametrize(
+    ("name", "page"),
+    [
+        ("30_Index.html", "<body><p>leeks 4</p></body>"),
+        ("part2.html", "<body><h2><b>Recipe Index</b></h2><p>leeks 4</p></body>"),
+        ("part2.html", '<body role="doc-index"><p>leeks 4</p></body>'),
+        (
+            "part2.html",
+            '<body epub:type="backmatter"><section epub:type="index"><p>leeks 4</p></section></body>',
+        ),
+        ("index_split_002.html", "<body><p>leeks 4</p></body>"),
+    ],
+    ids=["file-name", "heading", "role", "section-in-backmatter", "table-of-contents"],
+)
+def test_skips_a_file_labelled_as_an_index(tmp_path: Path, name: str, page: str) -> None:
+    pages = {"index_split_001.html": RECIPE_PAGE, name: page}
+    contents = [("Breads", "index_split_001.html")]
+    if name == "index_split_002.html":
+        contents.append(("INDEX", name))
+    path = _write_epub_pages(tmp_path / "book.epub", pages, contents)
+    assert get_chapterlike_files_from_epub(path) == ["OEBPS/index_split_001.html"]
+
+
+@pytest.mark.parametrize(
+    "pages",
+    [
+        pytest.param(
+            {"titlepage.xhtml": "<body><p>A Book</p></body>", "index.html": RECIPE_PAGE},
+            id="main-file-called-index",
+        ),
+        pytest.param(
+            {"part1.html": RECIPE_PAGE, "index_001.html": RECIPE, "index2.html": RECIPE},
+            id="numbered-chapters",
+        ),
+        pytest.param(
+            {
+                "part1.html": RECIPE_PAGE,
+                "part2.html": RECIPE
+                + '<a epub:type="index-locator">flour</a><span role="doc-index">4</span>',
+            },
+            id="link-to-the-index",
+        ),
+        pytest.param(
+            {
+                "part1.html": RECIPE_PAGE,
+                "part2.html": "<body><section><p>Mix flour and water.</p></section>"
+                '<section epub:type="index"><p>leeks 4</p></section></body>',
+            },
+            id="index-beside-another-section",
+        ),
+        pytest.param(
+            {"part1.html": RECIPE_PAGE, "part2.html": "<h1>The index card box</h1>"},
+            id="heading-mentions-an-index",
+        ),
+    ],
+)
+def test_keeps_files_that_are_not_clearly_an_index(tmp_path: Path, pages: dict[str, str]) -> None:
+    # The last file holds a chapter and an index, so the contents must not drop it.
+    last = list(pages)[-1]
+    contents = [("Breads", last), ("Index", f"{last}#index")]
+    path = _write_epub_pages(tmp_path / "book.epub", pages, contents)
+    assert get_chapterlike_files_from_epub(path) == [f"OEBPS/{name}" for name in pages]

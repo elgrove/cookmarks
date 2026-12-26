@@ -4,6 +4,7 @@ from decimal import Decimal
 from typing import ClassVar
 
 from app.services.ai.base import AIProvider, EmbedTask, ModelRole, Usage
+from app.services.extraction.utils import source_words
 from app.services.prompts import (
     BOOK_KEYWORDS_PROMPT,
     DEDUPLICATE_INGREDIENTS_PROMPT,
@@ -144,11 +145,14 @@ class StubProvider(AIProvider):
             ), usage
 
         suffix = hashlib.blake2b(prompt.encode("utf-8"), digest_size=4).hexdigest()
+        # Quote the content, because extraction rejects recipes that are not in their source.
+        content = prompt.rsplit("Cookbook Content:\n", 1)[-1].split("\n\nReturn ONLY", 1)[0]
+        words = source_words(content)[:40]
         recipe = {
             "name": f"Stub Recipe {suffix}",
             "description": "Synthetic recipe produced by StubProvider for offline dev.",
-            "recipeIngredients": [{"text": "1 cup stub flour"}, {"text": "2 stub eggs"}],
-            "recipeInstructions": ["Combine ingredients.", "Cook until done."],
+            "recipeIngredients": [{"text": " ".join(words[:10]) or "stub"}],
+            "recipeInstructions": [" ".join(words) or "stub"],
             "recipeYield": "Serves 4",
             "keywords": ["Stub", "Dev"],
         }
@@ -161,9 +165,8 @@ class StubProvider(AIProvider):
         self, image: bytes, media_type: str, model: str | None = None
     ) -> tuple[str, Usage]:
         token = hashlib.blake2b(image, digest_size=4).hexdigest()
-        return f"Stub cookbook page {token}", Usage(
-            cost_usd=Decimal("0"), input_tokens=0, output_tokens=0
-        )
+        text = f"Stub cookbook page {token}. Mix flour, sugar and butter, then bake until golden."
+        return text, Usage(cost_usd=Decimal("0"), input_tokens=0, output_tokens=0)
 
     def embed_batch(self, texts: list[str], task: EmbedTask) -> list[list[float]]:
         return [_hash_vector(text, self.embedding_dimensions) for text in texts]

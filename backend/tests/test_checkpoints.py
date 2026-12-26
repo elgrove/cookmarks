@@ -280,8 +280,8 @@ _CONTAINERS = {
 
 def _write_epub(path: Path) -> None:
     chapter = (
-        "<html><body><h1>Soup</h1><p>Just water.</p></body></html>",
-        "<html><body><h1>Stew</h1><p>Just fire.</p></body></html>",
+        "<h1>Soup</h1><p>Simmer leeks, potatoes and stock, then blend with cream until smooth.</p>",
+        "<h1>Stew</h1><p>Brown beef and onions, add ale and carrots, then braise until tender.</p>",
     )
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("META-INF/container.xml", _CONTAINERS["container"])

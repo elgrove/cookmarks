@@ -1,5 +1,8 @@
+import html
 import io
 import logging
+import re
+import unicodedata
 import zipfile
 from collections import Counter
 from pathlib import Path
@@ -27,6 +30,23 @@ STRIP_MIN_WIDTH = 400
 STRIP_MIN_SHORT_SIDE = 100
 STRIP_MAX_ASPECT_RATIO = 6.0
 STRIP_MIN_COLOURED_FRACTION = 0.2
+
+# A recipe is kept when at least this share of its distinct words occur together in one
+# passage of its source. Replayed over 29,000 past extractions, recipes invented from a
+# dish name mostly score below 0.5; recipes the model shortened or reworded score above.
+MIN_SOURCE_SUPPORT = 0.5
+# Below this many distinct words, a recipe says nothing beyond its name. Copied lines of a
+# pronunciation guide are in the source word for word, so support alone cannot catch them.
+MIN_EVIDENCE_WORDS = 7
+MIN_PASSAGE_WORDS = 100
+# Dropped without a space, because books split words with them: drop caps, small caps.
+INLINE_TAG = re.compile(r"</?(?:a|b|big|em|font|i|small|span|strong|sub|sup|u)\b[^>]*>", re.I)
+HIDDEN_ELEMENT = re.compile(r"<(head|script|style)\b.*?</\1\s*>", re.I | re.S)
+TAG = re.compile(r"</?[a-z!?][^>]*>", re.I)
+COMMON_WORDS = frozenset(
+    "the a an and or of in to with for on at from into it is as by until then if are be your "  # noqa: SIM905
+    "you this that them over about each all not out up off".split()
+)
 
 
 def build_image_path_lookup(epub_path: Path) -> dict[str, list[str]]:
@@ -122,22 +142,64 @@ def find_decorative_images(epub_path: Path, members: list[str]) -> set[str]:
     return decorative
 
 
-def deduplicate_recipes_by_title(recipes: list[RecipeData]) -> list[RecipeData]:
-    unique_recipes: list[RecipeData] = []
-    title_indexes: dict[str, int] = {}
-    for recipe in recipes:
-        title_key = recipe.name.casefold().strip()
-        existing_index = title_indexes.get(title_key)
-        if existing_index is None:
-            title_indexes[title_key] = len(unique_recipes)
-            unique_recipes.append(recipe)
-            continue
-        existing = unique_recipes[existing_index]
-        existing_score = len(existing.ingredients) + sum(
-            len(step) for step in existing.instructions
-        )
-        candidate_score = len(recipe.ingredients) + sum(len(step) for step in recipe.instructions)
-        if candidate_score > existing_score:
-            unique_recipes[existing_index] = recipe
-        logger.debug(f"Deduplicating recipe: {recipe.name}")
-    return unique_recipes
+def source_words(content: str) -> list[str]:
+    """The visible words of the HTML or plain text given to the model, in order. Case,
+    accents and tags are dropped, and fractions become plain digits."""
+    text = TAG.sub(" ", INLINE_TAG.sub("", HIDDEN_ELEMENT.sub(" ", content)))
+    text = unicodedata.normalize("NFKD", html.unescape(text)).casefold()
+    return re.findall(r"[^\W\d_]+|\d+", re.sub(r"[\u0300-\u036f]", "", text))
+
+
+def _recipe_words(recipe: RecipeData) -> list[str]:
+    lines = [*(line.text for line in recipe.ingredients), *recipe.instructions]
+    return source_words(" \n ".join(lines))
+
+
+def _evidence_words(recipe: RecipeData) -> set[str]:
+    """The distinct ingredient and method words that can show a recipe is in its source."""
+    return set(_recipe_words(recipe)) - COMMON_WORDS - set(source_words(recipe.name))
+
+
+def source_support(recipe: RecipeData, source: list[str]) -> float:
+    """The share (0 to 1) of a recipe's distinct ingredient and method words that occur
+    together in one passage of its source. Words of the dish name do not count: a page
+    that only lists dishes holds those too. One passage, because a long chapter holds most
+    cooking words somewhere. A recipe too short to judge scores 0."""
+    evidence = _evidence_words(recipe)
+    if len(evidence) < MIN_EVIDENCE_WORDS:
+        return 0.0
+
+    passage_length = max(MIN_PASSAGE_WORDS, 2 * len(_recipe_words(recipe)))
+    hits = [(position, word) for position, word in enumerate(source) if word in evidence]
+    in_passage: Counter[str] = Counter()
+    distinct = best = start = 0
+    for position, word in hits:
+        distinct += in_passage[word] == 0
+        in_passage[word] += 1
+        while hits[start][0] <= position - passage_length:
+            dropped = hits[start][1]
+            in_passage[dropped] -= 1
+            distinct -= in_passage[dropped] == 0
+            start += 1
+        best = max(best, distinct)
+    return best / len(evidence)
+
+
+def deduplicate_recipes_by_title(recipes: list[tuple[RecipeData, float]]) -> list[RecipeData]:
+    """Keep one recipe per title, in first-seen position: the version with the most distinct
+    words supported by its source. The number of words, not the share, so that a complete
+    recipe beats a fragment cut off at the edge of a block or page window. `recipes` pairs
+    each recipe with its `source_support`, which breaks ties."""
+
+    def rank(candidate: tuple[RecipeData, float]) -> tuple[int, float]:
+        recipe, support = candidate
+        return round(support * len(_evidence_words(recipe))), support
+
+    best: dict[str, tuple[RecipeData, float]] = {}
+    for candidate in recipes:
+        title_key = candidate[0].name.casefold().strip()
+        if title_key in best:
+            logger.debug(f"Deduplicating recipe: {candidate[0].name}")
+        if title_key not in best or rank(candidate) > rank(best[title_key]):
+            best[title_key] = candidate
+    return [recipe for recipe, _ in best.values()]
