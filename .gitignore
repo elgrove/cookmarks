@@ -32,8 +32,10 @@ frontend/build/
 /*-mobile.png
 docs/screenshots/
 
-# Claude Code (local config + sub-worktrees)
-.claude/
+# Claude Code compatibility path; keep local files (config, sub-worktrees) private
+!.claude/
+.claude/*
+!.claude/skills
 
 # Agent / design artefacts — kept locally, never committed.
 DESIGN.md

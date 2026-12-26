@@ -1,12 +1,12 @@
 ---
 name: plan-ticket
-description: Interactively scope and design a Linear ticket, then write the agreed implementation plan into the ticket description so any agent can implement it cold. Use whenever the user wants to plan, scope, spec, or design a Linear ticket, or discuss approach before building — "plan MY-65", "let's spec the search ticket", "scope this out before we build it" — including when they name a ticket ID and the intent is design discussion rather than writing code.
+description: Interactively scope and design a Cookmarks GitHub issue, then write the agreed implementation plan into the issue description so any agent can implement it cold. Use when the user asks to plan ticket work, such as "plan 65", "plan ticket 65" or "plan the search ticket". A general planning question, or a ticket mention or discussion without an ask for a plan, is not a use of this skill.
 ---
 
 # plan-ticket
 
-Turn a rough Linear ticket into an implementation plan, agreed with the user, recorded on
-the ticket. The board is the shared memory of a multi-agent workflow: the deliverable is
+Turn a rough GitHub issue into an implementation plan, agreed with the user, recorded on
+the ticket. The issue tracker is the shared memory of a multi-agent workflow: the deliverable is
 **not this conversation, it's the updated ticket**. The bar for done: an agent with no
 access to this conversation could implement the ticket from its description alone.
 
@@ -18,16 +18,16 @@ accept, so work the decisions through *with* them. (Implementation runs unattend
 
 ### 1. Load the full context
 
-- Fetch the ticket with comments using the available Linear MCP or connected Linear app
-  tools. If no Linear connection is available, report that blocker before changing files.
-- Read related/blocking issues and the project description; check project documents for
-  cross-cutting rules the plan must honour.
+- Follow the Tickets section of `AGENTS.md`. Read the issue with comments:
+  `gh issue view <n> --comments`.
+- Read related and blocking issues, and parent or sub-issues.
 - Read `CLAUDE.md` for conventions, `DESIGN.md` for anything touching UI, and then **read
   the actual code** the ticket touches (read-only — no worktree needed). Plans that name
   real files, real functions, and real schema state are executable; plans written from
   memory are fiction.
-- If the user gave a description instead of a ticket ID, create the ticket first
-  (team/project resolved from context) and plan onto it.
+- If the user gave a description instead of a ticket ID, check for an
+  existing issue, else create one (`gh issue create`) and add it to the Cookmarks Project,
+  then plan onto it.
 
 ### 2. Design it together
 
@@ -36,8 +36,9 @@ call the plan agreed.
 
 ### 3. Write the plan into the ticket description
 
-Replace the description with the agreed plan, **preserving the original "why"** (rework it
-into the Context section — never lose the motivation). Structure:
+Replace the description with the agreed plan (`gh issue edit <n> --body-file <file>`),
+**preserving the original "why"** (rework it into the Context section — never lose the
+motivation). Structure:
 
 ```markdown
 # <Title restated>
@@ -86,8 +87,9 @@ Plan rules:
 
 ### 4. Status and handoff
 
-- When the user declares the plan agreed: move the ticket **Backlog → Todo** (it is now
-  pick-up-able) and set priority if the user indicated one.
+- When the user declares the plan agreed: set Project Status to **Todo** if it is ready to
+  start, or **Later** if the user deferred it. Set Priority if the user gave one. Keep the
+  issue open.
 - Offer — don't assume — to kick off `implement-ticket` on it.
 
 ## Rules
