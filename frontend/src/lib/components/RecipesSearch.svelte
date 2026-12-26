@@ -1,7 +1,9 @@
 <script module lang="ts">
 	import type {
 		KeywordSummary,
+		RecipeSearchResult,
 		RecipeSearchResults,
+		RecipeSummary,
 		SearchCriteria,
 		SortKey
 	} from '$lib/api/recipes';
@@ -153,6 +155,31 @@
 
 	function toggleRow(id: string, on: boolean): void {
 		selectedRows = on ? [...selectedRows, id] : selectedRows.filter((r) => r !== id);
+	}
+
+	// Rows opened to show their other versions. Selection covers the rows on screen,
+	// so closing a group also lets go of the versions selected in it.
+	let openGroups = $state<string[]>([]);
+	let visibleRows = $derived(
+		results.items.flatMap((r) => [
+			r.id,
+			...(openGroups.includes(r.id) ? r.other_versions.map((v) => v.id) : [])
+		])
+	);
+
+	function toggleVersions(r: RecipeSearchResult): void {
+		if (openGroups.includes(r.id)) {
+			openGroups = openGroups.filter((id) => id !== r.id);
+			selectedRows = selectedRows.filter((id) => !r.other_versions.some((v) => v.id === id));
+		} else {
+			openGroups = [...openGroups, r.id];
+		}
+	}
+
+	// A new result set starts with nothing selected and every group closed.
+	function resetRows(): void {
+		selectedRows = [];
+		openGroups = [];
 	}
 
 	// Mobile collapses the sort/keyword controls behind a "Filters"
@@ -316,7 +343,7 @@
 	// filter, the magnifier) routes through here and switches the box to keyword
 	// mode, so the filters always describe what's on screen.
 	function emitKeyword(resetOffset = true): void {
-		selectedRows = [];
+		resetRows();
 		searchMode = 'keyword';
 		if (resetOffset) {
 			offset = 0;
@@ -341,7 +368,7 @@
 	// mode (the lightbulb / Enter-on-the-idea side). Disabled while the box is empty.
 	function runSemantic(): void {
 		if (!query.trim()) return;
-		selectedRows = [];
+		resetRows();
 		// Cancel any pending debounced keyword search from earlier typing.
 		clearTimeout(debounce);
 		searchMode = 'semantic';
@@ -399,6 +426,33 @@
 		emitKeyword(false);
 	}
 </script>
+
+{#snippet resultRow(r: RecipeSummary, group?: RecipeSearchResult)}
+	<RecipeRow
+		id={r.id}
+		name={r.name}
+		bookId={r.book_id}
+		bookTitle={r.book_title}
+		bookAuthor={r.book_author}
+		keywords={r.keywords}
+		contextQuery={isSemantic ? semanticContextQuery : contextQuery}
+		onKeyword={narrowByKeyword}
+		{listPicker}
+		selectable={selectMode}
+		selected={selectedRows.includes(r.id)}
+		onSelect={(on) => toggleRow(r.id, on)}
+		inGroup={!group || group.other_versions.length > 0}
+		versionCount={group?.other_versions.length}
+		versionsOpen={openGroups.includes(r.id)}
+		onToggleVersions={() => group && toggleVersions(group)}
+	>
+		{#snippet versions()}
+			{#each group?.other_versions ?? [] as version (version.id)}
+				{@render resultRow(version)}
+			{/each}
+		{/snippet}
+	</RecipeRow>
+{/snippet}
 
 <section
 	class="search"
@@ -684,10 +738,10 @@
 			{#if selection && selectMode}
 				<SelectionBar
 					count={selectedRows.length}
-					total={results.items.length}
-					allSelected={results.items.length > 0 && selectedRows.length === results.items.length}
+					total={visibleRows.length}
+					allSelected={visibleRows.length > 0 && selectedRows.length === visibleRows.length}
 					lists={selection.lists}
-					onSelectAll={() => (selectedRows = results.items.map((r) => r.id))}
+					onSelectAll={() => (selectedRows = visibleRows)}
 					onClear={() => (selectedRows = [])}
 					onAdd={(listId) => selection?.onAdd(listId, selectedRows)}
 					onCreate={(name) => selection?.onCreate(name, selectedRows)}
@@ -695,20 +749,7 @@
 			{/if}
 			<ul class="rows">
 				{#each results.items as r (r.id)}
-					<RecipeRow
-						id={r.id}
-						name={r.name}
-						bookId={r.book_id}
-						bookTitle={r.book_title}
-						bookAuthor={r.book_author}
-						keywords={r.keywords}
-						contextQuery={isSemantic ? semanticContextQuery : contextQuery}
-						onKeyword={narrowByKeyword}
-						{listPicker}
-						selectable={selectMode}
-						selected={selectedRows.includes(r.id)}
-						onSelect={(on) => toggleRow(r.id, on)}
-					/>
+					{@render resultRow(r, r)}
 				{/each}
 			</ul>
 			{#if !isSemantic && (canPrev || canNext)}

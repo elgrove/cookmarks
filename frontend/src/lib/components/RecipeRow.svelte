@@ -20,6 +20,7 @@
 </script>
 
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { cleanTitle } from '$lib/title';
 	import { keywordHref } from '$lib/api/recipes';
 	import RowListPicker from './RowListPicker.svelte';
@@ -32,6 +33,9 @@
 	// `selectable` puts the row in selection mode: a leading checkbox, reported
 	// through `onSelect` — a deliberate, mode-scoped exception to DESIGN §5's
 	// "no leading number" (the resting row is unchanged).
+	// `versionCount` offers the recipe's other versions, which `versions` renders as
+	// rows of their own under this one while `versionsOpen`. `inGroup` marks a row
+	// that shares its name with others, so its controls name the book as well.
 	let {
 		id,
 		name,
@@ -45,7 +49,12 @@
 		listPicker,
 		selectable = false,
 		selected = false,
-		onSelect
+		onSelect,
+		inGroup = false,
+		versionCount = 0,
+		versionsOpen = false,
+		onToggleVersions,
+		versions
 	}: RecipeRowData & {
 		contextQuery?: string;
 		onRemove?: () => void;
@@ -54,7 +63,17 @@
 		selectable?: boolean;
 		selected?: boolean;
 		onSelect?: (selected: boolean) => void;
+		inGroup?: boolean;
+		versionCount?: number;
+		versionsOpen?: boolean;
+		onToggleVersions?: () => void;
+		versions?: Snippet;
 	} = $props();
+
+	let controlName = $derived(inGroup ? `${name} from ${bookTitle}` : name);
+	let versionLabel = $derived(
+		`+ ${versionCount} other ${versionCount === 1 ? 'version' : 'versions'}`
+	);
 
 	// Calibre titles carry a subtitle after a colon; show the clean pre-colon title.
 	let displayTitle = $derived(cleanTitle(bookTitle));
@@ -78,18 +97,37 @@
 				class="select"
 				type="checkbox"
 				checked={selected}
-				aria-label={`Select ${name}`}
+				aria-label={`Select ${controlName}`}
 				onchange={(e) => onSelect?.(e.currentTarget.checked)}
 			/>
 		{/if}
 		<a class="name" href={`/recipes/${id}${contextQuery ? `?${contextQuery}` : ''}`}>{name}</a>
+		{#if versionCount}
+			<button
+				class="versions-toggle"
+				type="button"
+				aria-expanded={versionsOpen}
+				aria-label={`${versionLabel} of ${name}`}
+				onclick={() => onToggleVersions?.()}
+			>
+				{versionLabel}
+				<svg
+					class:open={versionsOpen}
+					viewBox="0 0 10 7"
+					aria-hidden="true"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.5"><path d="M1 1.5l4 4 4-4" /></svg
+				>
+			</button>
+		{/if}
 		<a class="source" href={`/books/${bookId}`}>
 			{displayTitle}<span class="sep" aria-hidden="true">·</span><span class="author">{bookAuthor}</span>
 		</a>
 		{#if listPicker}
 			<RowListPicker
 				recipeId={id}
-				recipeName={name}
+				recipeName={controlName}
 				api={listPicker.api}
 				onMembershipChange={(listId, contains) =>
 					listPicker?.onMembershipChange?.(id, listId, contains)}
@@ -117,6 +155,11 @@
 					>
 				</li>
 			{/each}
+		</ul>
+	{/if}
+	{#if versionCount && versionsOpen}
+		<ul class="versions" aria-label={`Other versions of ${name}`}>
+			{@render versions?.()}
 		</ul>
 	{/if}
 </li>
@@ -159,6 +202,48 @@
 	.name:hover {
 		color: var(--accent-deep);
 	}
+
+	.versions-toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		font-family: var(--f-mono);
+		font-size: 0.68rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--accent);
+		background: none;
+		border: none;
+		padding: 0.25rem 0;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+	.versions-toggle:hover {
+		color: var(--accent-deep);
+	}
+	.versions-toggle:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	.versions-toggle svg {
+		width: 0.6rem;
+		height: 0.42rem;
+		transition: transform 0.18s var(--ease-out);
+	}
+	.versions-toggle svg.open {
+		transform: rotate(180deg);
+	}
+
+	.versions {
+		list-style: none;
+		margin: 0.8rem 0 0;
+		padding: 0 0 0 1.25rem;
+		border-left: var(--border-strong);
+	}
+	.versions > :global(.row:last-child) {
+		border-bottom: none;
+	}
+
 	.source {
 		margin-left: auto;
 		font-family: var(--f-mono);

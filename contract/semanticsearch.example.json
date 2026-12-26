@@ -16,6 +16,20 @@
         "slow",
         "vegetarian"
       ],
+      "other_versions": [
+        {
+          "id": "6d7e8f9a-0b1c-4d2e-9f3a-4b5c6d7e8f9a",
+          "name": "Dal Makhani",
+          "alternate_name": null,
+          "summary": null,
+          "book_id": "33333333-3333-4333-8333-333333333333",
+          "book_title": "Fresh India",
+          "book_author": "Meera Sodha",
+          "keywords": [
+            "lentils"
+          ]
+        }
+      ],
       "distance": 0.184
     },
     {
@@ -31,6 +45,7 @@
         "tuscan",
         "vegetarian"
       ],
+      "other_versions": [],
       "distance": 0.312
     }
   ]

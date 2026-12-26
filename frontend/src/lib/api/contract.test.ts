@@ -18,6 +18,8 @@ import {
 	recipeDetailSchema,
 	recipeSearchResultsSchema,
 	recipeViewStateSchema,
+	searchRecipes,
+	searchSemantic,
 	semanticSearchResultsSchema,
 	similarRecipesSchema
 } from './recipes';
@@ -174,6 +176,17 @@ describe('api wire contract', () => {
 		expect(() =>
 			semanticSearchResultsSchema.parse(load('semanticsearch.example.json'))
 		).not.toThrow();
+	});
+
+	it('asks both searches to group versions', async () => {
+		const urls: string[] = [];
+		const respond = (file: string) => async (url: RequestInfo | URL) => {
+			urls.push(String(url));
+			return new Response(JSON.stringify(load(file)));
+		};
+		await searchRecipes({ q: 'dal' }, respond('recipes.example.json'));
+		await searchSemantic('dal', 30, respond('semanticsearch.example.json'));
+		expect(urls.every((url) => url.includes('group_versions=true'))).toBe(true);
 	});
 
 	it('rejects a semantic search example with a drifted field name', () => {

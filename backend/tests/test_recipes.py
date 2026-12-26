@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.recipes import _clear_keyword_cache
 from app.config import settings
-from app.models import Keyword, Recipe
+from app.models import Book, Keyword, Recipe
 
 # Matches the image member recorded on the seeded "Recipe 0" (see tests/conftest.py).
 RECIPE0_IMAGE_MEMBER = "OPS/images/recipe-0.jpg"
@@ -200,6 +200,121 @@ def test_pagination_past_the_end_keeps_the_total(client: TestClient) -> None:
     ).json()
     assert body["items"] == []
     assert body["total"] == 3
+
+
+# --- Versions of the same recipe ------------------------------------------------
+
+
+@pytest.fixture
+def versions(session: Session) -> None:
+    """Three "Garam masala" by one author, with names that sort around them, plus
+    same-named recipes that must stay separate."""
+    for i, (author, title, *names) in enumerate(
+        [
+            ("Ann Cook", "First", "Garam masala", "Apple masala"),
+            ("ann cook ", "Second", " GARAM MASALA", "Zesty masala"),
+            ("Ann Cook", "Third", "Garam masala", "Garam masala blend"),
+            ("Bob Cook", "Other author", "Garam masala"),
+            ("", "No author", "Garam masala"),
+            (" ", "Blank author", "Garam masala"),
+        ]
+    ):
+        book = Book(calibre_id=900 + i, title=title, author=author, path="")
+        book.recipes = [Recipe(name=n, order=o, instructions=[]) for o, n in enumerate(names)]
+        session.add(book)
+    session.commit()
+
+
+def _search(client: TestClient, **params: str | int) -> dict:
+    return client.get("/api/recipes", params={"q": "masala", "sort": "book"} | params).json()
+
+
+def _titles(item: dict) -> list[str]:
+    return [item["book_title"], *(v["book_title"] for v in item["other_versions"])]
+
+
+def test_versions_are_separate_rows_by_default(client: TestClient, versions: None) -> None:
+    body = _search(client)
+    assert body["total"] == len(body["items"]) == 9
+    assert all(item["other_versions"] == [] for item in body["items"])
+
+
+def test_versions_group_by_author_and_name(client: TestClient, versions: None) -> None:
+    body = _search(client, group_versions=True)
+    assert body["total"] == len(body["items"]) == 7
+    grouped = [_titles(item) for item in body["items"] if item["other_versions"]]
+    assert grouped == [["First", "Second", "Third"]]
+
+
+def test_missing_author_never_groups(client: TestClient, versions: None) -> None:
+    body = _search(client, group_versions=True)
+    alone = [i["book_title"] for i in body["items"] if not i["book_author"].strip()]
+    assert sorted(alone) == ["Blank author", "No author"]
+
+
+@pytest.mark.parametrize("sort", ["relevance", "random", "name", "recent", "book"])
+def test_version_groups_follow_the_sort(client: TestClient, versions: None, sort: str) -> None:
+    # Each group leads with its best-ranked member and takes that member's place.
+    flat = _search(client, sort=sort, seed=7)["items"]
+    grouped = _search(client, sort=sort, seed=7, group_versions=True)["items"]
+    rank = {item["id"]: i for i, item in enumerate(flat)}
+    ranks = [[rank[i["id"]], *(rank[v["id"]] for v in i["other_versions"])] for i in grouped]
+    assert all(group == sorted(group) for group in ranks)
+    leads = [group[0] for group in ranks]
+    assert leads == sorted(leads)
+    assert sorted(r for group in ranks for r in group) == list(range(len(flat)))
+
+
+@pytest.mark.parametrize("limit", [1, 2, 3])
+def test_version_groups_paginate_whole(client: TestClient, versions: None, limit: int) -> None:
+    # In book order the versions rank apart, so ungrouped pages would split them.
+    whole = _search(client, group_versions=True)
+    paged = []
+    for offset in range(0, whole["total"], limit):
+        page = _search(client, group_versions=True, limit=limit, offset=offset)
+        assert page["total"] == whole["total"]
+        paged += page["items"]
+    assert paged == whole["items"]
+    past_end = _search(client, group_versions=True, offset=50)
+    assert (past_end["total"], past_end["items"]) == (whole["total"], [])
+
+
+def test_versions_count_only_what_matches(
+    client: TestClient, session: Session, versions: None
+) -> None:
+    keyword = Keyword(name="spice")
+    for recipe in session.scalars(select(Recipe).where(Recipe.name.ilike("%garam masala%"))):
+        if recipe.book.title in ("Second", "Third"):
+            recipe.keywords.append(keyword)
+    session.commit()
+    items = _search(client, keyword="spice", group_versions=True)["items"]
+    assert [_titles(i) for i in items if i["other_versions"]] == [["Second", "Third"]]
+
+
+def test_one_book_search_is_unchanged_by_grouping(
+    client: TestClient, session: Session, versions: None
+) -> None:
+    book = session.scalars(select(Book).where(Book.title == "Third")).one()
+    book.recipes.append(Recipe(name="GARAM MASALA", order=2, instructions=[]))
+    session.commit()
+    grouped = _search(client, book_id=str(book.id), group_versions=True)
+    assert grouped["total"] == 3
+    assert grouped == _search(client, book_id=str(book.id))
+
+
+def test_every_version_is_reachable_by_pager(client: TestClient, versions: None) -> None:
+    # The pager walks every match, so grouped-away versions keep their own step.
+    params = {"q": "masala", "sort": "book", "context": "search"}
+    expected = [item["id"] for item in _search(client)["items"]]
+    current: str | None = _search(client, group_versions=True)["items"][0]["id"]
+    # Start from the first of the ordering and follow `next` to the end.
+    assert current == expected[0]
+    walked = []
+    while current:
+        walked.append(current)
+        following = client.get(f"/api/recipes/{current}", params=params).json()["next"]
+        current = following["id"] if following else None
+    assert walked == expected
 
 
 def test_facets_rank_cooccurring_keywords(client: TestClient) -> None:
