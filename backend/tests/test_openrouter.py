@@ -1,6 +1,7 @@
 from typing import Any
 
 import httpx
+import pytest
 
 from app.services.ai.openrouter import OpenRouterProvider
 from app.services.recipe_enrichment.schema import ENRICHMENT_JSON_SCHEMA
@@ -94,3 +95,48 @@ def test_complete_honours_explicit_structured_output_bound(monkeypatch: Any) -> 
     )
 
     assert captured["max_tokens"] == 1_024
+
+
+def test_complete_retries_without_temperature_when_the_model_rejects_it(monkeypatch: Any) -> None:
+    sent: list[dict[str, Any]] = []
+
+    def fake_post(*args: Any, **kwargs: Any) -> httpx.Response:
+        sent.append(dict(kwargs["json"]))
+        request = httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions")
+        if "temperature" in kwargs["json"]:
+            message = "No endpoints found that can handle the requested parameters."
+            return httpx.Response(
+                404, request=request, json={"error": {"message": message, "code": 404}}
+            )
+        return httpx.Response(
+            200,
+            request=request,
+            json={"choices": [{"message": {"content": "{}"}, "finish_reason": "stop"}]},
+        )
+
+    monkeypatch.setattr("app.services.ai.openrouter.httpx.post", fake_post)
+
+    text, _ = OpenRouterProvider(api_key="key")._complete("prompt", "model", schema={"type": "object"})
+
+    assert text == "{}"
+    assert ["temperature" in payload for payload in sent] == [True, False]
+
+
+def test_complete_reports_unsupported_parameters_other_than_temperature(monkeypatch: Any) -> None:
+    calls = 0
+
+    def fake_post(*args: Any, **kwargs: Any) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        message = "No endpoints found that can handle the requested parameters."
+        return httpx.Response(
+            404,
+            request=httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions"),
+            json={"error": {"message": message, "code": 404}},
+        )
+
+    monkeypatch.setattr("app.services.ai.openrouter.httpx.post", fake_post)
+
+    with pytest.raises(ValueError, match="requested parameters"):
+        OpenRouterProvider(api_key="key")._complete("prompt", "model", schema={"type": "object"})
+    assert calls == 2

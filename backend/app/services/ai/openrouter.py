@@ -134,6 +134,18 @@ class OpenRouterProvider(AIProvider):
                     time.sleep(sleep_time)
                     continue
 
+                # Some models accept no temperature. With `require_parameters` OpenRouter
+                # then finds no endpoint, so send the request again without it.
+                if (
+                    error_code == 404
+                    and "requested parameters" in str(error_data.get("message"))
+                    and "temperature" in payload
+                    and attempt < _MAX_RETRIES
+                ):
+                    logger.info("OpenRouter: %s accepts no temperature; retrying without", model)
+                    del payload["temperature"]
+                    continue
+
                 if error_data:
                     raise ValueError(f"OpenRouter API error: {error_data}")
 
