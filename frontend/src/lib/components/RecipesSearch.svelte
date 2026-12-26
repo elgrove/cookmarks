@@ -101,6 +101,11 @@
 	let advanced = $state<RecipeFilters>(seed.filters ?? emptyFilters());
 	let advancedOpen = $state(false);
 	let advancedTrigger = $state<HTMLButtonElement>();
+	let advancedLabel = $derived(
+		advanced.rules.length
+			? `Advanced search (${advanced.rules.length} active)`
+			: 'Advanced search'
+	);
 	async function closeAdvanced() {
 		advancedOpen = false;
 		await tick();
@@ -472,16 +477,35 @@
 					d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3Z"
 				/></svg
 			>
-			<span class="btn-text" aria-hidden="true">Ask the library</span>
 		</button>
 		<button
-			class="advanced-trigger"
+			class="iconbtn advanced-trigger"
 			type="button"
+			aria-label={advancedLabel}
+			title={advancedLabel}
 			bind:this={advancedTrigger}
 			onclick={() => {
 				advancedOpen = true;
-			}}>Advanced search{advanced.rules.length ? ` (${advanced.rules.length})` : ''}</button
+			}}
 		>
+			<svg
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.8"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+				><path d="M3 7h9M18 7h3M3 17h3M12 17h9" /><circle cx="15" cy="7" r="3" /><circle
+					cx="9"
+					cy="17"
+					r="3"
+				/></svg
+			>
+			{#if advanced.rules.length}
+				<span class="rule-count" aria-hidden="true">{advanced.rules.length}</span>
+			{/if}
+		</button>
 	</div>
 
 	<button
@@ -712,16 +736,6 @@
 	.advanced-controls {
 		margin: 0 0 1.5rem;
 	}
-	.advanced-trigger {
-		font-family: var(--f-mono);
-		font-size: 0.72rem;
-		text-transform: uppercase;
-		border: 1px solid var(--ink);
-		background: var(--card);
-		color: var(--ink);
-		padding: 0.6rem 0.8rem;
-		cursor: pointer;
-	}
 	.applied-rules {
 		list-style: none;
 		padding: 0;
@@ -786,11 +800,11 @@
 		margin: 0.2rem 0 0;
 	}
 
-	/* One box, two labelled triggers — search (keyword) + ask-the-library (idea). */
+	/* One box, a labelled search trigger, then two icon-only controls: spark
+	   (ask the library) and sliders (advanced search). */
 	.searchrow {
 		display: flex;
 		align-items: stretch;
-		flex-wrap: wrap;
 		gap: 0.65rem;
 		margin-bottom: 1.4rem;
 	}
@@ -873,14 +887,38 @@
 		border-color: var(--accent-deep);
 	}
 
-	.ib-ai {
+	.ib-ai,
+	.advanced-trigger {
+		width: 2.85rem;
+		padding: 0;
 		background: var(--card);
 		color: var(--ink);
 		border: 1px solid var(--ink);
 	}
 
-	.ib-ai:hover {
+	.ib-ai:hover,
+	.advanced-trigger:hover {
 		background: var(--chip-accent);
+	}
+
+	/* Active-rule count, pinned to the corner so the button stays square. */
+	.advanced-trigger {
+		position: relative;
+	}
+
+	.rule-count {
+		position: absolute;
+		top: -0.45rem;
+		right: -0.45rem;
+		display: grid;
+		place-items: center;
+		min-width: 1.1rem;
+		height: 1.1rem;
+		padding: 0 0.25rem;
+		background: var(--accent);
+		color: var(--bg);
+		font-size: 0.66rem;
+		letter-spacing: 0;
 	}
 
 	/* In semantic mode the keyword filters don't shape the results — fade them back
@@ -1174,19 +1212,17 @@
 			padding: var(--page-pt) var(--page-h) 3rem;
 		}
 
-		/* Tighter search row so the box keeps room beside the two icon triggers. */
+		/* Tighter search row so the box keeps room beside the three icon triggers. */
 		.search-input {
 			font-size: 1rem;
 		}
 		.searchrow {
 			gap: 0.4rem;
 		}
-		.searchrow .advanced-trigger {
-			flex-basis: 100%;
-		}
-		/* Icon-only triggers on a phone — the labels don't fit beside the box. */
+		/* Search drops its label on a phone — it doesn't fit beside the box. */
 		.iconbtn {
-			padding: 0 0.75rem;
+			width: 2.85rem;
+			padding: 0;
 		}
 		.iconbtn .btn-text {
 			display: none;

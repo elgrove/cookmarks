@@ -18,8 +18,8 @@
 		/** The navigation ordering this page was reached through ('book' | 'search' | 'semantic'). */
 		context: string;
 		/** What the reader last found looking for this recipe in the book's own text:
-		 *  null = never looked, true = found, false = the book doesn't name it, so the
-		 *  jump into the pages can't land and isn't offered. */
+		 *  null = never looked, true = found, false = no page found for it, so the jump
+		 *  into the pages can't land and isn't offered. */
 		inBook: boolean | null;
 		/** The query string carried into prev/next links so they keep this ordering. */
 		contextQuery: string;
@@ -91,18 +91,18 @@
 	{/if}
 	<!-- When the reader has looked and found nothing, the control says so up front rather
 	     than promising a jump that can only land on not-found. It stays a link all the
-	     same: following it is what looks again, so a book re-synced to an edition that
-	     does name the recipe isn't shut out by the old answer. -->
+	     same: following it is what looks again, so a book re-synced to an edition where
+	     the recipe can be found isn't shut out by the old answer. -->
 	<a
 		class="open-in-book"
 		class:absent={recipe.inBook === false}
 		href={`/books/${recipe.bookId}/read?at=${recipe.id}`}
 		aria-label={recipe.inBook === false
-			? `Look again for “${recipe.name}” in the book`
+			? `No page link. Look again for “${recipe.name}” in the book`
 			: `Read “${recipe.name}” in the book`}
 	>
 		{#if recipe.inBook === false}
-			<span class="text">Not in the book’s pages</span>
+			<span class="text">No page link</span>
 		{:else}
 			<span class="glyph" aria-hidden="true">→</span>
 			<span class="text">Read in book</span>
@@ -486,11 +486,16 @@
 		font-size: 1rem;
 		line-height: 1;
 	}
-	/* Same slot, stated as fact rather than offered as a destination. */
+	/* Same slot, but a plain metadata note rather than a boxed action. */
 	.open-in-book.absent {
-		font-weight: 500;
-		color: var(--faint);
-		border-style: dashed;
+		color: var(--muted);
+		background: none;
+		border-color: transparent;
+	}
+	.open-in-book.absent:hover {
+		color: var(--accent-deep);
+		text-decoration: underline;
+		text-underline-offset: 3px;
 	}
 
 	/* Yield heads the ingredients column in the image layout. */

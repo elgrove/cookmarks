@@ -283,6 +283,28 @@ const unit: VerifiableUnit<Props> = {
 		},
 
 		{
+			id: 'icon-only-controls',
+			description:
+				'AI and advanced search show only an icon, keep a name and tooltip, and badge active rules',
+			check: ({ root, contract }) => {
+				const ai = root.querySelector('.ib-ai');
+				const advanced = root.querySelector('.advanced-trigger');
+				if (!ai?.querySelector('svg') || !advanced?.querySelector('svg')) return 'icon missing';
+				if (ai.textContent?.trim()) return `AI button shows text: ${ai.textContent}`;
+				if (ai.getAttribute('aria-label') !== 'Ask the library')
+					return `AI button name=${ai.getAttribute('aria-label')}`;
+				if (!ai.getAttribute('title')?.includes('Ask the library')) return 'AI tooltip missing';
+				const rules = JSON.parse(contract.rules).length;
+				const count = advanced.textContent?.trim();
+				if (count !== (rules ? String(rules) : ''))
+					return `advanced button shows "${count}" for ${rules} rules`;
+				const name = rules ? `Advanced search (${rules} active)` : 'Advanced search';
+				if (advanced.getAttribute('aria-label') !== name)
+					return `advanced button name=${advanced.getAttribute('aria-label')}`;
+				return advanced.getAttribute('title') === name || 'advanced tooltip missing';
+			}
+		},
+		{
 			id: 'category-colours',
 			description: 'Each chip carries its stable category',
 			onlyFixtures: ['category-pile'],
