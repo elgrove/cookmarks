@@ -168,7 +168,7 @@ const unit: VerifiableUnit<Props> = {
 		{
 			id: 'not-in-book',
 			description:
-				'the reader looked and the book never names this recipe: the jump is replaced by a plain note',
+				'the reader looked and found no page for this recipe: the jump is replaced by a quiet note',
 			props: { recipe: { ...trofie, inBook: false } }
 		},
 		{
@@ -382,16 +382,18 @@ const unit: VerifiableUnit<Props> = {
 				const state = props.recipe.inBook === null ? 'unknown' : String(props.recipe.inBook);
 				if (contract['in-book'] !== state)
 					return `contract in-book=${contract['in-book']} expected ${state}`;
-				// A recipe the book is known not to name says so instead of promising a jump —
+				// A recipe with no page found says so instead of promising a jump —
 				// while staying a link, since following it is what looks again.
 				if (props.recipe.inBook === false) {
 					const note = root.querySelector('a.open-in-book.absent');
-					if (!note) return 'no not-in-book note in the actions row';
-					if (!(note.textContent ?? '').includes('Not in the book'))
+					if (!note) return 'no page-link note in the actions row';
+					if (note.textContent?.trim() !== 'No page link')
 						return `unexpected note text: ${note.textContent}`;
+					// The name leads with the visible text, then says what following it does.
+					const label = note.getAttribute('aria-label') ?? '';
 					return (
-						(note.getAttribute('aria-label') ?? '').includes('Look again') ||
-						'the note gives no accessible name for looking again'
+						(label.startsWith('No page link') && label.includes('Look again')) ||
+						`unexpected note accessible name: ${label}`
 					);
 				}
 				const want = `/books/${props.recipe.bookId}/read?at=${props.recipe.id}`;
