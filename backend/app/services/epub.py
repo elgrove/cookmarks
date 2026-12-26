@@ -1,10 +1,13 @@
 import base64
+import html
 import logging
 import os
+import posixpath
 import random
 import re
 import zipfile
 from pathlib import Path
+from urllib.parse import unquote
 
 from lxml import etree  # ty: ignore[unresolved-import]
 
@@ -14,6 +17,52 @@ SEPARATE_IMAGE_CHAPTERS_THRESHOLD = 150
 MANY_RECIPES_PER_FILE_THRESHOLD = 20
 IMAGE_MATCHING_SAMPLE_SIZE = 10
 CHAPTER_BLOCK_COUNT = 16
+
+# Calibre names every part of a split book "index_split_NNN.html".
+INDEX_FILE_NAME = re.compile(r"(?:^|[\W\d_])(?:index|idx)(?!_split)(?:[\W\d_]|$)", re.I)
+INDEX_LABEL = re.compile(r"(?:(?:general|ingredients?|recipes?|subject) )?index\b", re.I)
+FIRST_HEADING = re.compile(r"<h[1-3]\b[^>]*>(.*?)</h[1-3]>", re.I | re.S)
+FIRST_EPUB_TYPE = re.compile(r"""\b(?:epub:type|role)=["']([^"']*)""", re.I)
+
+
+def _index_files_from_toc(epub: zipfile.ZipFile) -> set[str]:
+    """Files that the EPUB 2 table of contents labels as an index and lists nothing else in."""
+    index_files: set[str] = set()
+    other_files: set[str] = set()
+    for ncx in (name for name in epub.namelist() if name.lower().endswith(".ncx")):
+        tree = etree.fromstring(epub.read(ncx), etree.XMLParser(recover=True))
+        if tree is None:
+            continue
+        for point in tree.xpath("//*[local-name()='navPoint']"):
+            label = point.xpath("normalize-space(*[local-name()='navLabel'])")
+            target = unquote(point.xpath("string(*[local-name()='content']/@src)")).split("#")[0]
+            path = posixpath.normpath(posixpath.join(posixpath.dirname(ncx), target))
+            (index_files if INDEX_LABEL.match(label) else other_files).add(path)
+    return index_files - other_files
+
+
+def _without_index_files(epub: zipfile.ZipFile, files: list[str]) -> list[str]:
+    """Drop files labelled as an index by file name, first heading, EPUB type or table of
+    contents. An index only lists dish names, which invites the model to invent recipes."""
+    toc_index_files = _index_files_from_toc(epub)
+    names = set(epub.namelist())
+
+    def is_index(path: str) -> bool:
+        if path in toc_index_files or INDEX_FILE_NAME.search(os.path.basename(path)):
+            return True
+        if path not in names:
+            return False
+        content = epub.read(path).decode("utf-8", errors="ignore")
+        heading = FIRST_HEADING.search(content)
+        text = html.unescape(re.sub(r"<[^>]+>", "", heading[1])).strip() if heading else ""
+        epub_type = FIRST_EPUB_TYPE.search(content)
+        return bool(INDEX_LABEL.match(text) or (epub_type and "index" in epub_type[1].lower()))
+
+    kept = [path for path in files if not is_index(path)]
+    if skipped := len(files) - len(kept):
+        logger.info(f"Skipping {skipped} index files")
+    # A one-file book can be called index.html.
+    return kept or files
 
 
 def get_chapterlike_files_from_epub(epub_path: Path) -> list[str]:
@@ -83,7 +132,11 @@ def get_chapterlike_files_from_epub(epub_path: Path) -> list[str]:
                     if not re.search(ignore_pattern, os.path.basename(f), re.I)
                 ]
 
-            return chapter_like_files
+            try:
+                return _without_index_files(epub, chapter_like_files)
+            except Exception as e:
+                logger.warning(f"Could not look for index files in {epub_path}: {e}")
+                return chapter_like_files
 
     except Exception as e:
         logger.error(f"Error processing {epub_path}: {e}", exc_info=True)

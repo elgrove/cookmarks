@@ -116,3 +116,46 @@ def test_one_recipe_per_file_book_is_not_pruned_to_its_essay_chapters(tmp_path: 
 
     assert "OEBPS/35-recipe35.xhtml" in selected
     assert len(selected) == len(names) - 1
+
+
+def test_skips_files_labelled_as_an_index(tmp_path: Path) -> None:
+    pages = {
+        "index_split_001.html": "<h1>Soups</h1><p>Leek soup</p>",
+        "index_split_002.html": "<h1>The index card box</h1><p>A story</p>",
+        "index_split_003.html": "<p>leeks 4</p>",
+        "part4.html": "<h2><b>Recipe Index</b></h2><p>leeks 4</p>",
+        "part5.html": '<section epub:type="index"><p>leeks 4</p></section>',
+        "30_Index.html": "<p>leeks 4</p>",
+        "part7.html": "<h1>Breads</h1><p>Soda bread</p>",
+    }
+    items = "".join(
+        f'<item id="i{n}" href="{name}" media-type="application/xhtml+xml"/>'
+        for n, name in enumerate(pages)
+    )
+    refs = "".join(f'<itemref idref="i{n}"/>' for n in range(len(pages)))
+    # part7 holds a chapter and an index, so its label in the contents must not drop it.
+    points = "".join(
+        f"<navPoint><navLabel><text>{label}</text></navLabel><content src='{src}'/></navPoint>"
+        for label, src in [
+            ("Soups", "index_split_001.html"),
+            ("INDEX", "index_split_003.html"),
+            ("Breads", "part7.html"),
+            ("Index", "part7.html#index"),
+        ]
+    )
+    path = tmp_path / "book.epub"
+    with zipfile.ZipFile(path, "w") as epub:
+        epub.writestr("META-INF/container.xml", CONTAINER_XML)
+        epub.writestr(
+            "OEBPS/content.opf",
+            f"<package><manifest>{items}</manifest><spine>{refs}</spine></package>",
+        )
+        epub.writestr("OEBPS/toc.ncx", f"<ncx><navMap>{points}</navMap></ncx>")
+        for name, page in pages.items():
+            epub.writestr(f"OEBPS/{name}", f"<html><body>{page}</body></html>")
+
+    assert get_chapterlike_files_from_epub(path) == [
+        "OEBPS/index_split_001.html",
+        "OEBPS/index_split_002.html",
+        "OEBPS/part7.html",
+    ]
