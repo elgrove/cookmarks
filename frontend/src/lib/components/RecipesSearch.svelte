@@ -175,7 +175,7 @@
 		return () => mq.removeEventListener('change', sync);
 	});
 	let placeholder = $derived(
-		narrow ? 'Search or describe a dish…' : 'Search recipes, or describe a dish…'
+		narrow ? 'Search recipes…' : 'Search recipes, or describe a dish…'
 	);
 
 	// Carried into each result's link so the recipe page's prev/next follow this
