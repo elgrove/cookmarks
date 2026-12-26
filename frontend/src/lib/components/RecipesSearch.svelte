@@ -838,13 +838,16 @@
 	.clear {
 		flex: none;
 		display: flex;
+		align-items: center;
 		background: none;
 		border: none;
 		cursor: pointer;
 		color: var(--muted);
 		font-size: 1.2rem;
 		line-height: 1;
-		padding: 0.15rem 0.25rem;
+		/* The touch target reaches into the row's gaps without moving its neighbours. */
+		padding: 0 0.65rem;
+		margin: 0 -0.4rem;
 	}
 
 	.clear:hover {
