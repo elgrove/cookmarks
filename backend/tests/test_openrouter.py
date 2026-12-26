@@ -62,9 +62,7 @@ def test_complete_uses_larger_bound_for_gemma_enrichment(monkeypatch: Any) -> No
     monkeypatch.setattr("app.services.ai.openrouter.httpx.post", fake_post)
     provider = OpenRouterProvider(api_key="test-key")
 
-    provider._complete(
-        "Return JSON.", "google/gemma-4-31b-it", schema=ENRICHMENT_JSON_SCHEMA
-    )
+    provider._complete("Return JSON.", "google/gemma-4-31b-it", schema=ENRICHMENT_JSON_SCHEMA)
 
     assert captured["max_tokens"] == 8_192
 
@@ -116,7 +114,9 @@ def test_complete_retries_without_temperature_when_the_model_rejects_it(monkeypa
 
     monkeypatch.setattr("app.services.ai.openrouter.httpx.post", fake_post)
 
-    text, _ = OpenRouterProvider(api_key="key")._complete("prompt", "model", schema={"type": "object"})
+    text, _ = OpenRouterProvider(api_key="key")._complete(
+        "prompt", "model", schema={"type": "object"}
+    )
 
     assert text == "{}"
     assert ["temperature" in payload for payload in sent] == [True, False]
