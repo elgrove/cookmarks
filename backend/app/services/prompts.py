@@ -66,7 +66,9 @@ READ_PAGE_PROMPT = """Read all useful text from this cookbook page in natural re
 Keep recipe titles, ingredient lists, quantities, section headings, and method steps distinct.
 Preserve the original wording and measurements.
 Omit running heads, page numbers, decorative text, and publisher furniture.
-Return only the page text. Do not describe the page or use Markdown code fences."""
+Copy only words that are printed on the page. Never write a recipe for a dish that you see in a photograph.
+Return only the page text. Do not describe the page or use Markdown code fences.
+If the page has no printed text, for example only a photograph, return exactly NO_TEXT."""
 
 BOOK_KEYWORDS_PROMPT = """You are tagging a whole cookbook with a short set of keywords that capture what the book as a whole is about — its cuisine(s), region(s), theme, style, occasion, dietary slant or defining technique.
 
