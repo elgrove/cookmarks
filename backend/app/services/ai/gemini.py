@@ -173,7 +173,8 @@ class GeminiProvider(AIProvider):
             finish_reason = candidates[0].finish_reason
             reason = getattr(finish_reason, "name", finish_reason)
             if reason == "STOP":
-                return _candidate_text(response, candidates[0]), usage
+                text = _candidate_text(response, candidates[0])
+                return "" if text.strip() == "NO_TEXT" else text, usage
             if reason == "RECITATION":
                 if attempt < max_attempts - 1:
                     logger.info(f"{resolved_model} hit RECITATION finish_reason; retrying OCR")

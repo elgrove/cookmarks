@@ -32,6 +32,12 @@ def test_read_page_accepts_complete_response(text: str) -> None:
     assert usage.input_tokens is None
 
 
+def test_read_page_returns_empty_text_for_a_photograph() -> None:
+    provider = _provider_with_response("NO_TEXT\n", "STOP")
+    result, _usage = provider.read_page(b"jpeg", "image/jpeg")
+    assert result == ""
+
+
 @pytest.mark.parametrize("finish_reason", ["MAX_TOKENS", "SAFETY"])
 def test_read_page_rejects_incomplete_response(finish_reason: str) -> None:
     provider = _provider_with_response("partial", finish_reason)
