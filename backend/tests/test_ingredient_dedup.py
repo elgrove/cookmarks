@@ -29,7 +29,6 @@ from app.tasks.celery_app import celery_app
 from app.tasks.ingredient_dedup import (
     _last_cursor,
     dedup_ingredients_task,
-    scheduled_dedup_ingredients,
 )
 
 
@@ -250,25 +249,6 @@ def test_worker_completes_tracked_run(
         assert detail["ingredients_in"] == 4
 
 
-def test_scheduled_task_records_and_dispatches_run(
-    task_db: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    calls: list[str] = []
-    monkeypatch.setattr(
-        "app.tasks.ingredient_dedup.dedup_ingredients_task.delay",
-        lambda run_id: calls.append(run_id),
-    )
-
-    scheduled_dedup_ingredients()
-
-    with task_db() as session:
-        run = session.scalars(select(TaskRun)).one()
-        assert run.task_type == TaskType.INGREDIENT_DEDUP
-        assert run.detail == {"scheduled": True}
-        assert calls == [str(run.id)]
-
-
-def test_ingredient_dedup_is_registered_for_weekly_beat() -> None:
-    entry = celery_app.conf.beat_schedule["weekly-ingredient-dedup"]
-
-    assert entry["task"] == "scheduled_dedup_ingredients"
+def test_vocabulary_merges_never_run_on_a_schedule() -> None:
+    assert not celery_app.conf.beat_schedule
+    assert not [name for name in celery_app.tasks if name.startswith("scheduled_")]

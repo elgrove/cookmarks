@@ -1,8 +1,8 @@
 """AI-assisted keyword dedup — the on-demand "Deduplicate keywords" task.
 
 Wraps a dedup pass over the shared vocabulary (`app.services.keyword_dedup`) so it runs
-off the request thread. Triggered from the admin Tasks tab (`POST /api/tasks/dedup-keywords`),
-weekly by Celery beat, and executed on the Celery worker. The AI stage only proposes merges
+off the request thread. Triggered only from the admin Tasks tab
+(`POST /api/tasks/dedup-keywords`) and executed on the Celery worker. The AI stage only proposes merges
 for a rotating window of the vocabulary, so successive runs sweep the whole of it: the
 window's end is carried on the run's `detail` and picked up by the next run.
 """
@@ -16,7 +16,7 @@ from app.models.enums import TaskStatus, TaskType
 from app.models.task_run import TaskRun
 from app.services.keyword_dedup import DedupResult, deduplicate_keywords
 from app.tasks.celery_app import celery_app
-from app.tasks.runs import complete_run, create_task_run, fail_run, start_run
+from app.tasks.runs import complete_run, fail_run, start_run
 
 logger = logging.getLogger(__name__)
 
@@ -83,12 +83,3 @@ def dedup_keywords_task(run_id: str) -> dict[str, object]:
     }
     complete_run(run_id, detail, usage=result.usage)
     return detail
-
-
-@celery_app.task(name="scheduled_dedup_keywords")
-def scheduled_dedup_keywords() -> None:
-    """The weekly beat entry point: record its own run, then hand it to the ordinary
-    task, so a scheduled dedup shows up in the admin history like any other."""
-    with SessionLocal() as session:
-        run = create_task_run(session, TaskType.KEYWORD_DEDUP, detail={"scheduled": True})
-    dedup_keywords_task.delay(str(run.id))

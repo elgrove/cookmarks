@@ -7,7 +7,7 @@ from app.models.enums import TaskStatus, TaskType
 from app.models.task_run import TaskRun
 from app.services.ingredient_dedup import DedupResult, deduplicate_ingredients
 from app.tasks.celery_app import celery_app
-from app.tasks.runs import complete_run, create_task_run, fail_run, start_run
+from app.tasks.runs import complete_run, fail_run, start_run
 
 _CURSOR_LOOKBACK = 20
 
@@ -65,11 +65,3 @@ def dedup_ingredients_task(run_id: str) -> dict[str, object]:
     }
     complete_run(run_id, detail, usage=result.usage)
     return detail
-
-
-@celery_app.task(name="scheduled_dedup_ingredients")
-def scheduled_dedup_ingredients() -> None:
-    """Record the weekly run before handing it to the ordinary worker task."""
-    with SessionLocal() as session:
-        run = create_task_run(session, TaskType.INGREDIENT_DEDUP, detail={"scheduled": True})
-    dedup_ingredients_task.delay(str(run.id))
