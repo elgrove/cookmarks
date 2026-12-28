@@ -203,7 +203,6 @@
 				<RecipeRow
 					id={recipe.id}
 					name={recipe.name}
-					alternateName={recipe.alternateName}
 					summary={recipe.summary}
 					bookId={recipe.bookId}
 					bookTitle={recipe.bookTitle}

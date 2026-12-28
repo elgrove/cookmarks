@@ -35,7 +35,6 @@ const CONFIRM_RESET = '.confirm-reset';
 const recipeSchema = z.object({
 	id: z.string(),
 	name: z.string(),
-	alternateName: z.string().nullable(),
 	summary: z.string().nullable(),
 	keywords: z.array(z.string())
 });
@@ -82,7 +81,6 @@ function recipes(n: number): BookDetailData['recipes'] {
 	return Array.from({ length: n }, (_, i) => ({
 		id: `r${i}`,
 		name: names[i % names.length],
-		alternateName: i % 3 === 1 ? 'Genoese Pesto' : null,
 		summary: i % 3 === 0 ? 'Short pasta twists with pounded basil' : null,
 		keywords: kw[i % kw.length]
 	}));
@@ -342,7 +340,6 @@ const unit: VerifiableUnit<Props> = {
 						{
 							id: 'rx',
 							name: 'A recipe with an unusually long descriptive name that keeps going and going past one line',
-							alternateName: null,
 							summary:
 								'Slow-cooked black lentils and kidney beans finished with butter, cream and fenugreek',
 							keywords: ['Pasta', 'Vegetarian', 'Quick', 'Sauce', 'Tuscany', 'Soup', 'Beans', 'Pesto']
@@ -543,13 +540,13 @@ const unit: VerifiableUnit<Props> = {
 		{
 			id: 'recipe-subtitles',
 			description:
-				'an index row shows the summary, else the alternate name; with neither there is no element',
+				'an index row shows the summary; without one there is no element',
 			onlyFixtures: ['populated'],
 			check: ({ root }) => {
 				const shown = [...root.querySelectorAll('.index li')].map(
 					(li) => li.querySelector('.rsub')?.textContent ?? null
 				);
-				const want = ['Short pasta twists with pounded basil', 'Genoese Pesto', null];
+				const want = ['Short pasta twists with pounded basil', null, null];
 				return (
 					shown.every((text, i) => text === want[i % 3]) || `subtitles=${JSON.stringify(shown)}`
 				);

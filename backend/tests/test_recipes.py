@@ -22,7 +22,6 @@ RECIPE_KEYS = {
     "book_author",
     "book_has_cover",
     "name",
-    "alternate_name",
     "summary",
     "description",
     "ingredients_verbatim",
@@ -124,7 +123,7 @@ def test_relevance_puts_title_match_above_subtitle_match(
     by_name = {r.name: r for r in session.scalars(select(Recipe))}
     by_name["Recipe 1"].name = "Lamb with Bulgur"
     by_name["Recipe 0"].summary = "Bulgur"
-    by_name["Recipe 2"].alternate_name = "Bulgur Pilaf"
+    by_name["Recipe 2"].summary = "Bulgur Pilaf"
     session.commit()
     # Equal scores fall through to the shuffle, so one seed could pass by luck.
     for seed in range(10):

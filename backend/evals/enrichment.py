@@ -23,7 +23,6 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
-from rapidfuzz import fuzz
 
 from app.services.ai import AIProvider, AIResponseError, Usage
 from app.services.ai.anthropic import AnthropicProvider
@@ -147,8 +146,6 @@ class GoldRecipe(BaseModel):
     courses: list[GoldFact] = []
     accepted_courses: list[str] = []
     residual_keywords: list[str] = []
-    alternate_name: str | None = None
-    accepted_alternate_names: list[str] = []
     summary: str | None = None
     accepted_summaries: list[str | None] = []
 
@@ -184,7 +181,6 @@ class EnrichmentDimensionScores(BaseModel):
     keywords_duplicates: int = 0
     keywords_overlap: int = 0
 
-    alternate_name_score: float = 0.0
     summary_score: float = 0.0
 
     composite: float = 0.0
@@ -400,28 +396,6 @@ def score_residual_keywords(
     }
 
 
-def score_alternate_name(gold: GoldRecipe, response: EnrichmentResponse) -> float:
-    pred = response.alternate_name
-    acceptable = (
-        [gold.alternate_name, *gold.accepted_alternate_names]
-        if gold.alternate_name is not None
-        else gold.accepted_alternate_names
-    )
-    if not acceptable or all(a is None for a in acceptable):
-        return 1.0 if not pred else 0.0
-    if not pred:
-        return 1.0 if None in acceptable else 0.0
-
-    pred_clean = " ".join(pred.strip().split()).casefold()
-    for acc in acceptable:
-        if acc is not None and " ".join(acc.strip().split()).casefold() == pred_clean:
-            return 1.0
-    for acc in acceptable:
-        if acc is not None and fuzz.token_set_ratio(acc, pred) >= 85:
-            return 0.9
-    return 0.0
-
-
 _SUMMARY_STOP_WORDS = {"a", "an", "and", "in", "of", "the", "with"}
 
 
@@ -483,15 +457,13 @@ def calculate_composite_score(scores: dict[str, Any]) -> float:
         "key_ingredients": 0.15,
         "facets": 0.25,
         "residual_keywords": 0.15,
-        "alternate_name": 0.075,
-        "summary": 0.075,
+        "summary": 0.15,
     }
     composite = (
         weights["canonical_ingredients"] * scores["canonical_ingredients_f1"]
         + weights["key_ingredients"] * scores["key_ingredients_f1"]
         + weights["facets"] * scores["facets_mean"]
         + weights["residual_keywords"] * scores["keywords_validity"]
-        + weights["alternate_name"] * scores.get("alternate_name_score", 0.0)
         + weights["summary"] * scores.get("summary_score", 0.0)
     )
     return round(composite, 4)
@@ -504,7 +476,6 @@ def score_enrichment_response(
     p_key, r_key, f1_key = score_key_ingredients(gold.key_ingredients, response)
     facets = score_facets(gold, response)
     kw = score_residual_keywords(response.keywords, gold, response)
-    alt_score = score_alternate_name(gold, response)
     summ_score = score_summary(gold, response)
 
     payload = {
@@ -514,7 +485,6 @@ def score_enrichment_response(
         "key_ingredients_precision": p_key,
         "key_ingredients_recall": r_key,
         "key_ingredients_f1": f1_key,
-        "alternate_name_score": alt_score,
         "summary_score": summ_score,
         **facets,
         **kw,
@@ -719,7 +689,6 @@ def leaderboard(records: list[EnrichmentRecipeRecord]) -> str:
                     "0.0%",
                     "0.0%",
                     "0.0%",
-                    "0.0%",
                     "—",
                     "—",
                     f"{len(items)} errors",
@@ -742,7 +711,6 @@ def leaderboard(records: list[EnrichmentRecipeRecord]) -> str:
         ) / len(valid_items)
         facets_mean = sum(item.scores.facets_mean for item in valid_items) / len(valid_items)
         kw_mean = sum(item.scores.keywords_validity for item in valid_items) / len(valid_items)
-        alt_mean = sum(item.scores.alternate_name_score for item in valid_items) / len(valid_items)
         sum_mean = sum(item.scores.summary_score for item in valid_items) / len(valid_items)
 
         total_cost = sum(item.cost_usd or 0.0 for item in items)
@@ -756,7 +724,6 @@ def leaderboard(records: list[EnrichmentRecipeRecord]) -> str:
                 f"{key_f1 * 100:.1f}%",
                 f"{facets_mean * 100:.1f}%",
                 f"{kw_mean * 100:.1f}%",
-                f"{alt_mean * 100:.1f}%",
                 f"{sum_mean * 100:.1f}%",
                 f"${total_cost:.4f}",
                 f"{total_dur:.1f}s",
@@ -772,7 +739,6 @@ def leaderboard(records: list[EnrichmentRecipeRecord]) -> str:
         "Key F1",
         "Facets",
         "Keywords",
-        "AltName",
         "Summary",
         "Cost",
         "Duration",
@@ -798,7 +764,6 @@ def _zero_enrichment_scores() -> EnrichmentDimensionScores:
         keywords_count=0,
         keywords_duplicates=0,
         keywords_overlap=0,
-        alternate_name_score=0.0,
         summary_score=0.0,
         composite=0.0,
     )

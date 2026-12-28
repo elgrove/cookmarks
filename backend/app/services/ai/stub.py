@@ -123,7 +123,6 @@ class StubProvider(AIProvider):
                     "m": [],
                     "o": [],
                     "w": ["Cosy", "Fresh", "Outdoor", "Summer", "Weeknight"],
-                    "a": None,
                     "s": None,
                 }
             ), usage

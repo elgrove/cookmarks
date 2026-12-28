@@ -6,11 +6,11 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-SCHEMA_VERSION = "v10"
-PROMPT_VERSION = "v46"
+SCHEMA_VERSION = "v11"
+PROMPT_VERSION = "v47"
 TAXONOMY_VERSION = "v1"
 
-SUMMARY_MIN_WORDS = 3
+SUMMARY_MIN_WORDS = 2
 SUMMARY_MAX_WORDS = 12
 
 
@@ -260,24 +260,11 @@ class Stage2Response(EnrichmentDecision):
     methods: list[MethodDecision] = Field(default_factory=list, max_length=10, alias="m")
     courses: list[str] = Field(default_factory=list, max_length=10, alias="o")
     keywords: list[str] = Field(default_factory=list, max_length=100, alias="w")
-    alternate_name: str | None = Field(
-        default=None,
-        alias="a",
-        description="Title Case UK-English literal translation only when a native-language title directly describes the food, ingredients, or form and its translation makes the dish self-descriptive (e.g. 'Bharli Mirchi' -> 'Stuffed Chillies', 'Mouna Au Lait' -> 'Milk Bread'). Set null for a named cultural dish, opaque traditional name, loanword, self-descriptive English title, or a generic translation such as 'Pomodori Fritti' -> 'Fried Tomatoes'. Do not translate a named dish word by word; it needs summary (s) instead.",
-    )
     summary: str | None = Field(
         default=None,
         alias="s",
-        description="3-8 word food-first descriptor for a named cultural dish, opaque traditional name, loanword, regional style, glaze/sauce style, or noodle dish (e.g. 'Bhel Puri' -> 'Puffed rice with tamarind chutney', 'Gazpacho' -> 'Chilled tomato and pepper soup'). Must be null for literal native-language translations and self-descriptive English titles. Never start with 'A' or 'An'. Do not use decorative language, cooking-process detail, or forbidden words including 'spiced', 'rich', 'deep', 'complex', 'crisp', 'creamy', 'fragrant', 'vibrant', 'golden', 'ground', 'coated', 'with spices', or 'until tender'.",
+        description="One subtitle for the title, or null. When a native-language title directly describes the food, ingredients, or form and its translation makes the dish self-descriptive: the Title Case UK-English literal translation, at least two words (e.g. 'Bharli Mirchi' -> 'Stuffed Chillies', 'Mouna Au Lait' -> 'Milk Bread'). Otherwise a 3-8 word food-first descriptor for a named cultural dish, opaque traditional name, loanword, regional style, glaze/sauce style, or noodle dish (e.g. 'Bhel Puri' -> 'Puffed rice with tamarind chutney', 'Gazpacho' -> 'Chilled tomato and pepper soup') or a title whose translation is generic ('Pomodori Fritti' -> 'Fried tomato slices with cornmeal crust'). Do not translate a named dish word by word. Must be null for self-descriptive English titles. Never start with 'A' or 'An'. Do not use decorative language, cooking-process detail, or forbidden words including 'spiced', 'rich', 'deep', 'complex', 'crisp', 'creamy', 'fragrant', 'vibrant', 'golden', 'ground', 'coated', 'with spices', or 'until tender'.",
     )
-
-    @field_validator("alternate_name", mode="before")
-    @classmethod
-    def normalize_alternate_name(cls, value: object) -> str | None:
-        if value is None:
-            return None
-        text = str(value).strip()
-        return text if text else None
 
     @field_validator("summary", mode="before")
     @classmethod
@@ -358,24 +345,11 @@ class EnrichmentResponse(EnrichmentDecision):
     methods: list[MethodDecision] = Field(default_factory=list, max_length=10, alias="m")
     courses: list[str] = Field(default_factory=list, max_length=10, alias="o")
     keywords: list[str] = Field(default_factory=list, max_length=100, alias="w")
-    alternate_name: str | None = Field(
-        default=None,
-        alias="a",
-        description="Title Case UK-English literal translation only when a native-language title directly describes the food, ingredients, or form and its translation makes the dish self-descriptive (e.g. 'Bharli Mirchi' -> 'Stuffed Chillies', 'Mouna Au Lait' -> 'Milk Bread'). Set null for a named cultural dish, opaque traditional name, loanword, self-descriptive English title, or a generic translation such as 'Pomodori Fritti' -> 'Fried Tomatoes'. Do not translate a named dish word by word; it needs summary (s) instead.",
-    )
     summary: str | None = Field(
         default=None,
         alias="s",
-        description="3-8 word food-first descriptor for a named cultural dish, opaque traditional name, loanword, regional style, glaze/sauce style, or noodle dish (e.g. 'Bhel Puri' -> 'Puffed rice with tamarind chutney', 'Gazpacho' -> 'Chilled tomato and pepper soup'). Must be null for literal native-language translations and self-descriptive English titles. Never start with 'A' or 'An'. Do not use decorative language, cooking-process detail, or forbidden words including 'spiced', 'rich', 'deep', 'complex', 'crisp', 'creamy', 'fragrant', 'vibrant', 'golden', 'ground', 'coated', 'with spices', or 'until tender'.",
+        description="One subtitle for the title, or null. When a native-language title directly describes the food, ingredients, or form and its translation makes the dish self-descriptive: the Title Case UK-English literal translation, at least two words (e.g. 'Bharli Mirchi' -> 'Stuffed Chillies', 'Mouna Au Lait' -> 'Milk Bread'). Otherwise a 3-8 word food-first descriptor for a named cultural dish, opaque traditional name, loanword, regional style, glaze/sauce style, or noodle dish (e.g. 'Bhel Puri' -> 'Puffed rice with tamarind chutney', 'Gazpacho' -> 'Chilled tomato and pepper soup') or a title whose translation is generic ('Pomodori Fritti' -> 'Fried tomato slices with cornmeal crust'). Do not translate a named dish word by word. Must be null for self-descriptive English titles. Never start with 'A' or 'An'. Do not use decorative language, cooking-process detail, or forbidden words including 'spiced', 'rich', 'deep', 'complex', 'crisp', 'creamy', 'fragrant', 'vibrant', 'golden', 'ground', 'coated', 'with spices', or 'until tender'.",
     )
-
-    @field_validator("alternate_name", mode="before")
-    @classmethod
-    def normalize_alternate_name(cls, value: object) -> str | None:
-        if value is None:
-            return None
-        text = str(value).strip()
-        return text if text else None
 
     @field_validator("summary", mode="before")
     @classmethod
@@ -453,7 +427,6 @@ class EnrichmentResponse(EnrichmentDecision):
             m=stage2.methods,
             o=stage2.courses,
             w=stage2.keywords,
-            a=stage2.alternate_name,
             s=stage2.summary,
         )
 

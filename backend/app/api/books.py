@@ -146,7 +146,6 @@ def _book_detail(
             RecipeRow(
                 id=r.id,
                 name=r.name,
-                alternate_name=r.alternate_name,
                 summary=r.summary,
                 keywords=sorted(k.name for k in r.keywords),
             )

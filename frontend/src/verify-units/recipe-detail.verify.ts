@@ -14,7 +14,6 @@ const recipeSchema = z.object({
 	bookAuthor: z.string(),
 	bookHasCover: z.boolean(),
 	name: z.string(),
-	alternateName: z.string().nullable(),
 	summary: z.string().nullable(),
 	description: z.string().nullable(),
 	ingredientsVerbatim: z.array(z.object({ id: z.string(), position: z.number(), text: z.string() })),
@@ -40,7 +39,6 @@ const trofie: RecipeDetailData = {
 	bookAuthor: 'Vicky Bennison',
 	bookHasCover: true,
 	name: "Rosetta's Trofie with Basil Sauce",
-	alternateName: null,
 	summary: null,
 	description:
 		'A Ligurian classic: hand-rolled trofie tossed through a vivid basil pesto pounded by hand. Rosetta has made it this way for sixty years.',
@@ -99,28 +97,20 @@ const unit: VerifiableUnit<Props> = {
 		},
 		{
 			id: 'subtitle-summary',
-			description: 'the summary is the subtitle, ahead of an alternate name',
+			description: 'the summary is the subtitle',
 			props: {
 				recipe: {
 					...trofie,
 					name: 'Burghul Bi Banadoura',
-					summary: 'Bulgur pilaf with tomato and allspice',
-					alternateName: 'Bulgur with Tomato'
+					summary: 'Bulgur pilaf with tomato and allspice'
 				}
 			}
 		},
 		{
-			id: 'subtitle-alternate-name',
-			description: 'without a summary, the alternate name is the subtitle',
-			props: {
-				recipe: { ...trofie, name: 'Pollo alla Cacciatora', alternateName: 'Hunter’s Chicken' }
-			}
-		},
-		{
 			id: 'subtitle-blank',
-			description: 'probe: blank summary and alternate name count as no subtitle',
+			description: 'probe: a blank summary counts as no subtitle',
 			probe: true,
-			props: { recipe: { ...trofie, summary: '  ', alternateName: '' } }
+			props: { recipe: { ...trofie, summary: '  ' } }
 		},
 		{
 			id: 'subtitle-long',
@@ -258,11 +248,10 @@ const unit: VerifiableUnit<Props> = {
 		{
 			id: 'subtitle',
 			description:
-				'the subtitle under the title is the summary, else the alternate name; with neither there is no element',
+				'the subtitle under the title is the summary; without one there is no element',
 			check: ({ root, props, fixture }) => {
 				const expected: Record<string, string> = {
 					'subtitle-summary': 'Bulgur pilaf with tomato and allspice',
-					'subtitle-alternate-name': 'Hunter’s Chicken',
 					'subtitle-long': props.recipe.summary ?? ''
 				};
 				const el = root.querySelector('.display + .subtitle');

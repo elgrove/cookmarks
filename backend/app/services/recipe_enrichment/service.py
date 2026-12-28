@@ -391,7 +391,6 @@ def _apply_response(
         )
     recipe.cuisines = [RecipeCuisine(cuisine_id=cuisine_id) for cuisine_id in response.cuisines]
     recipe.keywords = get_or_create_keywords(session, response.keywords)
-    recipe.alternate_name = response.alternate_name
     recipe.summary = response.summary
     state.status = RecipeEnrichmentStatus.COMPLETE
     state.schema_version = SCHEMA_VERSION
