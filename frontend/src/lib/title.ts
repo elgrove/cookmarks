@@ -21,3 +21,12 @@ export function titleSubtitle(title: string): string {
 				.replace(/\s*:\s*/g, ' — ')
 				.trim();
 }
+
+/** The one line shown under a recipe's title: its summary, else its translated title,
+ *  else nothing. Blank text counts as nothing. */
+export function recipeSubtitle(
+	summary: string | null | undefined,
+	alternateName: string | null | undefined
+): string {
+	return summary?.trim() || alternateName?.trim() || '';
+}

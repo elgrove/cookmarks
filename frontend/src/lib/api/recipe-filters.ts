@@ -33,7 +33,7 @@ export type FilterField = (typeof filterFields)[number];
 export const fieldLabels: Record<FilterField, string> = {
 	name: 'Recipe name',
 	alternate_name: 'Alternate name',
-	summary: 'Summary',
+	summary: 'Subtitle',
 	description: 'Description',
 	ingredients: 'Ingredient text',
 	instructions: 'Instruction text',

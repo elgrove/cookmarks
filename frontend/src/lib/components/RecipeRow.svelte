@@ -11,6 +11,8 @@
 	export type RecipeRowData = {
 		id: string;
 		name: string;
+		alternateName: string | null;
+		summary: string | null;
 		bookId: string;
 		bookTitle: string;
 		bookAuthor: string;
@@ -21,7 +23,7 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { cleanTitle } from '$lib/title';
+	import { cleanTitle, recipeSubtitle } from '$lib/title';
 	import { keywordHref } from '$lib/api/recipes';
 	import RowListPicker from './RowListPicker.svelte';
 
@@ -39,6 +41,8 @@
 	let {
 		id,
 		name,
+		alternateName,
+		summary,
 		bookId,
 		bookTitle,
 		bookAuthor,
@@ -77,6 +81,7 @@
 
 	// Calibre titles carry a subtitle after a colon; show the clean pre-colon title.
 	let displayTitle = $derived(cleanTitle(bookTitle));
+	let subtitle = $derived(recipeSubtitle(summary, alternateName));
 
 	// Rotating chip tints (DESIGN §3.1).
 	const tints = ['clay', 'blue', 'green'] as const;
@@ -121,6 +126,7 @@
 				>
 			</button>
 		{/if}
+		{#if subtitle}<p class="subtitle">{subtitle}</p>{/if}
 		<a class="source" href={`/books/${bookId}`}>
 			{displayTitle}<span class="sep" aria-hidden="true">·</span><span class="author">{bookAuthor}</span>
 		</a>
@@ -201,6 +207,19 @@
 
 	.name:hover {
 		color: var(--accent-deep);
+	}
+
+	/* A line of its own: last on wide screens, where the source shares the title's line,
+	   and straight under the title on a phone, where the source wraps below it. */
+	.subtitle {
+		order: 1;
+		flex: 0 0 100%;
+		margin: 0;
+		font-family: var(--f-grotesk);
+		font-size: 0.92rem;
+		line-height: 1.4;
+		color: var(--muted);
+		overflow-wrap: anywhere;
 	}
 
 	.versions-toggle {
@@ -323,6 +342,9 @@
 	}
 
 	@media (max-width: 560px) {
+		.subtitle {
+			order: 0;
+		}
 		.source {
 			margin-left: 0;
 			white-space: normal;

@@ -7,6 +7,8 @@ type Props = SimilarBrowseProps;
 const rowSchema = z.object({
 	id: z.string(),
 	name: z.string(),
+	alternateName: z.string().nullable(),
+	summary: z.string().nullable(),
 	bookId: z.string(),
 	bookTitle: z.string(),
 	bookAuthor: z.string(),
@@ -26,6 +28,8 @@ const neighbours: Props['recipes'] = [
 	{
 		id: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
 		name: 'Chicken Karaage',
+		alternateName: null,
+		summary: null,
 		bookId: 'a0054f3d-3f99-4502-aa48-dc933c13fab8',
 		bookTitle: 'JapanEasy: Classic and Modern Japanese Recipes',
 		bookAuthor: 'Tim Anderson',
@@ -34,6 +38,8 @@ const neighbours: Props['recipes'] = [
 	{
 		id: '11111111-1111-4111-8111-111111111111',
 		name: 'Karaage (Japanese Fried Chicken)',
+		alternateName: null,
+		summary: null,
 		bookId: 'b1165g4e-4g00-5613-bb59-ed044f24g406',
 		bookTitle: 'Japanese Food Made Easy',
 		bookAuthor: 'Aya Nishimura',
@@ -42,6 +48,8 @@ const neighbours: Props['recipes'] = [
 	{
 		id: '22222222-2222-4222-8222-222222222222',
 		name: 'Tatsuta-age',
+		alternateName: null,
+		summary: null,
 		bookId: 'c2276h5f-5h11-6724-cc60-fe155g35h517',
 		bookTitle: 'Japanese Soul Cooking',
 		bookAuthor: 'Tadashi Ono',

@@ -2,6 +2,8 @@
 	export type BookDetailRecipe = {
 		id: string;
 		name: string;
+		alternateName: string | null;
+		summary: string | null;
 		keywords: string[];
 	};
 
@@ -51,7 +53,7 @@
 
 <script lang="ts">
 	import { plainText } from '$lib/html';
-	import { cleanTitle, titleSubtitle } from '$lib/title';
+	import { cleanTitle, recipeSubtitle, titleSubtitle } from '$lib/title';
 	import { keywordHref } from '$lib/api/recipes';
 	import { bookFileUrl } from '$lib/api/books';
 	import { warmBookCache } from '$lib/reader/book-download';
@@ -238,12 +240,14 @@
 			{:else}
 				<ul class="index">
 					{#each book.recipes as recipe (recipe.id)}
+						{@const rsub = recipeSubtitle(recipe.summary, recipe.alternateName)}
 						<li data-verify-recipe={recipe.id}>
 							<div class="entry">
 								<div class="rtext">
 									<div class="rname">
 										<a href={`/recipes/${recipe.id}`}>{recipe.name}</a>
 									</div>
+									{#if rsub}<p class="rsub">{rsub}</p>{/if}
 									{#if recipe.keywords.length}
 										<div class="chips">
 											{#each recipe.keywords as kw (kw)}
@@ -614,6 +618,14 @@
 	}
 	.rname a:hover {
 		color: var(--accent-deep);
+	}
+	.rsub {
+		margin: 0.2rem 0 0;
+		font-family: var(--f-grotesk);
+		font-size: 0.92rem;
+		line-height: 1.4;
+		color: var(--muted);
+		overflow-wrap: anywhere;
 	}
 	/* Keep tags to a single line: extra chips wrap, then the second row clips away. */
 	.chips {

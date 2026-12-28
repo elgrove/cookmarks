@@ -21,6 +21,8 @@ function recipe(over: Partial<RecipeRowData> = {}): RecipeRowData {
 	return {
 		id: over.id ?? 'r1',
 		name: over.name ?? 'Dal Makhani',
+		alternateName: over.alternateName ?? null,
+		summary: over.summary ?? null,
 		bookId: over.bookId ?? 'b1',
 		bookTitle: over.bookTitle ?? 'Made in India',
 		bookAuthor: over.bookAuthor ?? 'Meera Sodha',
@@ -29,7 +31,7 @@ function recipe(over: Partial<RecipeRowData> = {}): RecipeRowData {
 }
 
 const recipes: RecipeRowData[] = [
-	recipe({ id: 'r1', name: 'Dal Makhani' }),
+	recipe({ id: 'r1', name: 'Dal Makhani', summary: 'Black lentils with butter and cream' }),
 	recipe({ id: 'r2', name: 'Tarka Dal', keywords: ['lentils'] })
 ];
 
@@ -153,6 +155,20 @@ const unit: VerifiableUnit<Props> = {
 				if (contract.empty !== 'false') return `empty=${contract.empty}`;
 				if (!root.querySelector(RENAME_BTN)) return 'rename action missing on a custom list';
 				return root.querySelector(DELETE_BTN) !== null || 'delete action missing on a custom list';
+			}
+		},
+		{
+			id: 'row-subtitles',
+			description: 'a recipe with a summary shows it; one without has no subtitle element',
+			onlyFixtures: ['populated'],
+			check: ({ root }) => {
+				const shown = [...root.querySelectorAll(ROW)].map(
+					(row) => row.querySelector('.subtitle')?.textContent ?? null
+				);
+				return (
+					(shown[0] === 'Black lentils with butter and cream' && shown[1] === null) ||
+					`subtitles=${JSON.stringify(shown)}`
+				);
 			}
 		},
 		{

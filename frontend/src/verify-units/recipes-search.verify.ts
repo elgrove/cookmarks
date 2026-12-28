@@ -8,6 +8,8 @@ function recipe(over: Partial<RecipeSearchResult> = {}): RecipeSearchResult {
 	return {
 		id: over.id ?? 'r1',
 		name: over.name ?? 'Dal Makhani',
+		alternate_name: over.alternate_name ?? null,
+		summary: over.summary ?? null,
 		book_id: over.book_id ?? 'b1',
 		book_title: over.book_title ?? 'Made in India',
 		book_author: over.book_author ?? 'Meera Sodha',
@@ -19,6 +21,32 @@ function recipe(over: Partial<RecipeSearchResult> = {}): RecipeSearchResult {
 const twoResults: RecipeSearchResult[] = [
 	recipe({ id: 'r1', name: 'Dal Makhani' }),
 	recipe({ id: 'r2', name: 'Tarka Dal', keywords: ['lentils'] })
+];
+
+// Row name → the subtitle it must show, or null for none.
+const SUBTITLES: Record<string, string | null> = {
+	'Burghul Bi Banadoura': 'Bulgur pilaf with tomato and allspice',
+	'Pollo alla Cacciatora': 'Hunter’s Chicken',
+	'Tomato Soup': null,
+	'Blank Fields': null,
+	'Dal Makhani': 'Slow-cooked black lentils and kidney beans finished with butter, cream and fenugreek'
+};
+
+const subtitledResults: RecipeSearchResult[] = [
+	recipe({
+		id: 's1',
+		name: 'Burghul Bi Banadoura',
+		summary: SUBTITLES['Burghul Bi Banadoura'],
+		alternate_name: 'Bulgur with Tomato'
+	}),
+	recipe({
+		id: 's2',
+		name: 'Pollo alla Cacciatora',
+		alternate_name: SUBTITLES['Pollo alla Cacciatora']
+	}),
+	recipe({ id: 's3', name: 'Tomato Soup' }),
+	recipe({ id: 's4', name: 'Blank Fields', summary: '  ', alternate_name: '' }),
+	recipe({ id: 's5', name: 'Dal Makhani', summary: SUBTITLES['Dal Makhani'] })
 ];
 
 const groupedResults: RecipeSearchResult[] = [
@@ -140,6 +168,18 @@ const unit: VerifiableUnit<Props> = {
 				keywords: chips
 			},
 			act: ({ click }) => click('.rows .row .chip')
+		},
+		{
+			id: 'subtitles',
+			description:
+				'probe: rows with a summary, an alternate name only, neither, blank text and a long subtitle',
+			probe: true,
+			props: {
+				status: 'results',
+				criteria: { q: 'a', limit: 5, offset: 0 },
+				results: { total: 5, items: subtitledResults, facets: chips },
+				keywords: chips
+			}
 		},
 		{
 			id: 'grouped-results',
@@ -492,6 +532,22 @@ const unit: VerifiableUnit<Props> = {
 					(r) => r.querySelector('.skel-title') && r.querySelector('.skel-meta')
 				);
 				return shaped || 'skeleton rows lack the two-line result shape';
+			}
+		},
+		{
+			id: 'row-subtitles',
+			description:
+				'a row shows its summary, else its alternate name; a row with neither has no subtitle element',
+			onlyFixtures: ['subtitles'],
+			check: ({ root }) => {
+				const rows = [...root.querySelectorAll('.rows .row')];
+				if (rows.length !== subtitledResults.length) return `saw ${rows.length} rows`;
+				for (const row of rows) {
+					const name = row.querySelector('.name')?.textContent?.trim() ?? '';
+					const shown = row.querySelector('.subtitle')?.textContent ?? null;
+					if (shown !== SUBTITLES[name]) return `"${name}" subtitle=${JSON.stringify(shown)}`;
+				}
+				return true;
 			}
 		},
 		{
