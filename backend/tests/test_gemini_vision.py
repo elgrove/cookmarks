@@ -4,8 +4,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from app.services.ai.base import AIResponseError
+from app.services.ai.base import AIResponseError, PageRefusedError
 from app.services.ai.gemini import GeminiProvider
+from app.services.prompts import READ_PAGE_NUMBERED_PROMPT, READ_PAGE_PROMPT
 
 
 def _provider_with_response(text: str, finish_reason: str | None) -> GeminiProvider:
@@ -59,8 +60,8 @@ def test_read_page_retries_token_limit() -> None:
     assert result == "complete"
 
 
-def test_read_page_retries_recitation() -> None:
-    provider = _provider_with_response("complete", "STOP")
+def test_read_page_retries_recitation_with_numbered_lines() -> None:
+    provider = _provider_with_response("1| 2 onions\n2|\n 3 | 1/2 cup | 120 ml milk", "STOP")
     generate = cast(MagicMock, provider.client.models.generate_content)
     complete = generate.return_value
     recitation = SimpleNamespace(
@@ -70,14 +71,16 @@ def test_read_page_retries_recitation() -> None:
     )
     generate.side_effect = [recitation, complete]
     result, _usage = provider.read_page(b"jpeg", "image/jpeg")
-    assert result == "complete"
+    assert result == "2 onions\n\n1/2 cup | 120 ml milk"
+    first, second = (call.kwargs["contents"][0] for call in generate.call_args_list)
+    assert first == READ_PAGE_PROMPT
+    assert second == READ_PAGE_NUMBERED_PROMPT
 
 
-def test_read_page_falls_back_on_repeated_recitation() -> None:
+def test_read_page_reports_repeated_recitation() -> None:
     provider = _provider_with_response("partial text", "RECITATION")
-    result, _usage = provider.read_page(b"jpeg", "image/jpeg")
-    assert result == "partial text"
-
+    with pytest.raises(PageRefusedError, match="RECITATION"):
+        provider.read_page(b"jpeg", "image/jpeg")
 
 
 def test_read_page_rejects_missing_candidate() -> None:

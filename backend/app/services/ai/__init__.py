@@ -5,6 +5,7 @@ from app.services.ai.base import (
     EmbedTask,
     KeywordClassification,
     ModelRole,
+    PageRefusedError,
     Usage,
 )
 from app.services.ai.gemini import GeminiProvider
@@ -46,6 +47,7 @@ __all__ = [
     "KeywordClassification",
     "ModelRole",
     "OpenRouterProvider",
+    "PageRefusedError",
     "ResolvedTask",
     "StubProvider",
     "Usage",

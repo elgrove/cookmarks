@@ -1,5 +1,6 @@
 import fcntl
 import json
+import logging
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
@@ -11,7 +12,9 @@ import pymupdf
 from app.config import settings
 from app.epub import pdf_path
 from app.models.book import Book
-from app.services.ai import AIProvider, AIResponseError, ModelRole, Usage
+from app.services.ai import AIProvider, AIResponseError, ModelRole, PageRefusedError, Usage
+
+logger = logging.getLogger(__name__)
 
 CACHE_VERSION = 1
 
@@ -103,7 +106,10 @@ def ocr_book(
     force: bool = False,
     model: str | None = None,
     on_page: Callable[[int, Usage], None] | None = None,
+    on_refused: Callable[[int], None] | None = None,
 ) -> list[str]:
+    """Return the text of each page. A page that the model refuses to copy reads as empty,
+    goes to `on_refused` and stays out of the cache, so the next call tries it again."""
     source = pdf_path(book)
     if source is None:
         raise ValueError(f"Book {book.id} has no PDF")
@@ -142,6 +148,11 @@ def ocr_book(
                 except AIResponseError as exc:
                     if on_page is not None:
                         on_page(page_index + 1, exc.usage)
+                    if isinstance(exc, PageRefusedError):
+                        logger.warning(f"Page {page_index + 1} of {book.title} not read: {exc}")
+                        if on_refused is not None:
+                            on_refused(page_index + 1)
+                        continue
                     errors.append(exc)
                     continue
                 except Exception as exc:
@@ -154,4 +165,4 @@ def ocr_book(
             if errors:
                 raise errors[0]
 
-        return [cached_pages[str(index)] for index in requested]
+        return [cached_pages.get(str(index), "") for index in requested]

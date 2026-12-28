@@ -9,7 +9,7 @@ import pytest
 
 from app.config import settings
 from app.models.book import Book
-from app.services.ai import AIResponseError, StubProvider, Usage
+from app.services.ai import AIResponseError, PageRefusedError, StubProvider, Usage
 from app.services.pdf import ocr_book, ocr_cache_path, page_count, render_page
 
 
@@ -168,6 +168,40 @@ def test_failed_page_drains_results_and_records_usage(
 
     assert len(ocr_book(book, provider)) == 4
     assert provider.calls == 5
+
+
+def test_refused_page_is_reported_and_tried_again(
+    pdf_book: tuple[Book, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book, _ = pdf_book
+    provider = StubProvider("")
+    monkeypatch.setattr(settings, "ocr_page_concurrency", 1)
+    read_page = provider.read_page
+    replies = iter([PageRefusedError("refused", Usage(input_tokens=10))])
+
+    def refuse_first(*args, **kwargs):
+        if error := next(replies, None):
+            raise error
+        return read_page(*args, **kwargs)
+
+    monkeypatch.setattr(provider, "read_page", refuse_first)
+    refused: list[int] = []
+    recorded: list[Usage] = []
+    text = ocr_book(
+        book,
+        provider,
+        on_page=lambda _page, usage: recorded.append(usage),
+        on_refused=refused.append,
+    )
+    assert refused == [1]
+    assert text[0] == ""
+    assert all(text[1:])
+    assert recorded[0].input_tokens == 10
+    assert "0" not in json.loads(ocr_cache_path(book).read_text())["pages"]
+
+    refused.clear()
+    assert all(ocr_book(book, provider, on_refused=refused.append))
+    assert refused == []
 
 
 def test_cache_path_rejects_traversal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

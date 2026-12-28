@@ -70,6 +70,12 @@ Copy only words that are printed on the page. Never write a recipe for a dish th
 Return only the page text. Do not describe the page or use Markdown code fences.
 If the page has no printed text, for example only a photograph, return exactly NO_TEXT."""
 
+READ_PAGE_NUMBERED_PROMPT = (
+    READ_PAGE_PROMPT
+    + """
+Start every line of your answer with its line number and a vertical bar, for example `12| 2 onions, chopped`."""
+)
+
 BOOK_KEYWORDS_PROMPT = """You are tagging a whole cookbook with a short set of keywords that capture what the book as a whole is about — its cuisine(s), region(s), theme, style, occasion, dietary slant or defining technique.
 
 These are book-level keywords, not recipe-level: pick tags that describe the collection, not any single dish. Favour terms a browser would use to find this kind of book (e.g. 'Italian', 'Baking', 'Vegetarian', 'Weeknight', 'Middle Eastern', 'Fermentation'). A keyword is a single word or short phrase, in Title Case.
