@@ -247,6 +247,10 @@ def _clean_keywords(raw: list[object], limit: int) -> list[str]:
     return cleaned
 
 
+class PageRefusedError(AIResponseError):
+    """The model refused to copy a page because it recognised published text."""
+
+
 class AIProvider(abc.ABC):
     """A pluggable AI backend. To add a provider: subclass this, set `name` and the
     `models` map, and implement `_complete`. The recipe-extraction and image-match

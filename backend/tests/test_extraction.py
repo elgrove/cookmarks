@@ -34,6 +34,7 @@ from app.schemas.task_run import TaskRunRead
 from app.services.ai import (
     ModelRole,
     OpenRouterProvider,
+    PageRefusedError,
     StubProvider,
     Usage,
     get_ai_provider,
@@ -1122,6 +1123,35 @@ def test_end_to_end_pdf_ocr_reuses_cache_and_reconciles(
         detail = TaskRunRead.from_run(runs[0]).detail
         assert detail["ocr_model"] == "stub-vision"
         assert detail["extraction_model"] == "stub-extract"
+
+
+def test_pdf_run_lists_the_pages_that_the_model_refused(
+    e2e: tuple[sessionmaker[Session], Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    factory, library = e2e
+    with factory() as session:
+        upsert_provider_config(session, AIProviderEnum.STUB, api_key="test-key")
+        book = Book(calibre_id=5, title="PDF Cookbook", author="Stub Author", path="Stub/PDF (5)")
+        session.add(book)
+        session.commit()
+        book_id = str(book.id)
+    book_dir = library / "Stub" / "PDF (5)"
+    book_dir.mkdir(parents=True)
+    _write_pdf(book_dir / "book.pdf")
+
+    def refuse(*_args: Any, **_kwargs: Any) -> Any:
+        raise PageRefusedError("refused", Usage(input_tokens=10))
+
+    monkeypatch.setattr(StubProvider, "read_page", refuse)
+    monkeypatch.setattr(StubProvider, "extract_recipes", lambda *_args, **_kwargs: ([], Usage()))
+    extract_recipes_from_book(book_id)
+
+    with factory() as session:
+        [run] = session.scalars(select(TaskRun)).all()
+        assert run.status == TaskStatus.DONE
+        assert "refused to copy 2 page(s): 1, 2." in run.errors[0]
+        # Two pages, each tried by both PDF steps.
+        assert (run.input_tokens or 0) >= 40
 
 
 def test_unreadable_epub_fails_the_run_instead_of_asking_for_review(

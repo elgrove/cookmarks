@@ -1,4 +1,5 @@
 import logging
+import re
 from decimal import Decimal
 from typing import ClassVar, cast
 
@@ -6,8 +7,15 @@ from google import genai
 from google.genai import types
 from google.genai.types import ContentListUnion, GenerateContentConfigDict
 
-from app.services.ai.base import AIProvider, AIResponseError, EmbedTask, ModelRole, Usage
-from app.services.prompts import READ_PAGE_PROMPT
+from app.services.ai.base import (
+    AIProvider,
+    AIResponseError,
+    EmbedTask,
+    ModelRole,
+    PageRefusedError,
+    Usage,
+)
+from app.services.prompts import READ_PAGE_NUMBERED_PROMPT, READ_PAGE_PROMPT
 from app.services.recipe_enrichment.schema import (
     ENRICHMENT_JSON_SCHEMA,
     GEMINI_ENRICHMENT_JSON_SCHEMA,
@@ -26,6 +34,9 @@ _PRICING: dict[str, tuple[float, float]] = {
     "gemini-2.5-flash-lite": (0.10, 0.40),
     "gemini-2.0-flash-lite": (0.075, 0.30),
 }
+
+
+_LINE_NUMBER = re.compile(r"^[ \t]*\d+[ \t]*\|[ \t]?", re.MULTILINE)
 
 
 def _candidate_text(response: object, candidate: object) -> str:
@@ -148,12 +159,13 @@ class GeminiProvider(AIProvider):
         resolved_model = model or self.vision_model
         usage = Usage()
         max_attempts = 2
+        numbered = False
         for attempt in range(max_attempts):
             temperature = 0.2 if attempt > 0 else 0.0
             response = self.client.models.generate_content(
                 model=resolved_model,
                 contents=[
-                    READ_PAGE_PROMPT,
+                    READ_PAGE_NUMBERED_PROMPT if numbered else READ_PAGE_PROMPT,
                     types.Part.from_bytes(data=image, mime_type=media_type),
                 ],
                 config={"temperature": temperature, "max_output_tokens": 16_384},
@@ -174,17 +186,19 @@ class GeminiProvider(AIProvider):
             reason = getattr(finish_reason, "name", finish_reason)
             if reason == "STOP":
                 text = _candidate_text(response, candidates[0])
+                if numbered:
+                    text = _LINE_NUMBER.sub("", text)
                 return "" if text.strip() == "NO_TEXT" else text, usage
             if reason == "RECITATION":
                 if attempt < max_attempts - 1:
+                    # Numbered lines no longer match the published text word for word,
+                    # so the model usually copies a page that it refused before.
                     logger.info(f"{resolved_model} hit RECITATION finish_reason; retrying OCR")
+                    numbered = True
                     continue
-                text = _candidate_text(response, candidates[0])
-                logger.warning(
-                    f"{resolved_model} stopped OCR with finish_reason=RECITATION; "
-                    f"returning partial text ({len(text)} chars)"
+                raise PageRefusedError(
+                    f"{resolved_model} stopped OCR with finish_reason=RECITATION", usage
                 )
-                return text, usage
             if reason != "MAX_TOKENS":
                 raise AIResponseError(
                     f"{resolved_model} stopped OCR with finish_reason={reason}", usage

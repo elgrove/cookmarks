@@ -227,7 +227,30 @@ def extract_pdf(state: ExtractionState) -> dict:
         _, extraction_model = require_task(session, ModelRole.BLOCKS_OF_FILES)
         page_range = state.get("page_range")
         start, end = tuple(page_range) if page_range else (1, state["page_count"])
-        page_text = ocr_book(book, provider, pages=(start, end), model=ocr_model)
+        refused: list[int] = []
+
+        def record_page(_page_number: int, usage: Usage) -> None:
+            _apply_usage(run, usage)
+            session.commit()
+
+        # Every page that ocr_pdf read comes from the cache. A page that the model refused
+        # gets one more try here.
+        page_text = ocr_book(
+            book,
+            provider,
+            pages=(start, end),
+            model=ocr_model,
+            on_page=record_page,
+            on_refused=refused.append,
+        )
+        if refused:
+            numbers = ", ".join(str(page) for page in sorted(refused))
+            run.errors = [
+                *run.errors,
+                f"The AI model refused to copy {len(refused)} page(s): {numbers}. "
+                "Recipes on these pages are missing.",
+            ]
+            session.commit()
         window_bounds = _pdf_windows(len(page_text), start)
         config = get_config(session)
         rate_limiter = RateLimitedExecutor(
