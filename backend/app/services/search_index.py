@@ -1,10 +1,11 @@
 """The FTS5 search index behind recipe search.
 
 This module owns a single FTS5 virtual table, ``recipe_search``, holding one
-concatenated document per recipe: name, book title and author, ingredient lines,
-canonical ingredients and keywords. It replaces per-term ``%term%`` LIKE scans across
-``recipes``, ``books`` and ``recipe_ingredients`` — at 29k recipes and 300k ingredient
-rows those cost 0.5-1s per query, and every facet request repeated the whole scan.
+concatenated document per recipe: name, subtitle (summary and alternate name), book
+title and author, ingredient lines, canonical ingredients and keywords. It replaces
+per-term ``%term%`` LIKE scans across ``recipes``, ``books`` and ``recipe_ingredients`` —
+at 29k recipes and 300k ingredient rows those cost 0.5-1s per query, and every facet
+request repeated the whole scan.
 
 The table lives outside the ORM and Alembic's metadata (like the vec0
 ``recipe_embeddings`` table): it is a derived index, not a source of truth. It is kept
@@ -23,21 +24,23 @@ from collections.abc import Sequence
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-# The searchable document for one recipe, assembled from its own row plus its book,
+# The searchable document for one recipe ``r``, assembled from its own row plus its book,
 # ingredients, canonical ingredients and keywords. Built from the *folded* name/title/
 # author columns so accent-stripping matches the rest of the app; FTS5's
-# remove_diacritics 2 then covers the raw ingredient and keyword text.
+# remove_diacritics 2 then covers the raw subtitle, ingredient and keyword text.
 _DOCUMENT = (
-    "coalesce({name_folded}, '') || ' ' || "
+    "coalesce(r.name_folded, '') || ' ' || "
+    "coalesce(r.summary, '') || ' ' || "
+    "coalesce(r.alternate_name, '') || ' ' || "
     "coalesce((SELECT b.title_folded || ' ' || b.author_folded FROM books b "
-    "WHERE b.id = {book_id}), '') || ' ' || "
+    "WHERE b.id = r.book_id), '') || ' ' || "
     "coalesce((SELECT group_concat(ri.text, ' ') FROM recipe_ingredients ri "
-    "WHERE ri.recipe_id = {recipe_id}), '') || ' ' || "
+    "WHERE ri.recipe_id = r.id), '') || ' ' || "
     "coalesce((SELECT group_concat(ci.name_folded, ' ') FROM recipe_ingredients ri "
     "JOIN canonical_ingredients ci ON ci.id = ri.canonical_ingredient_id "
-    "WHERE ri.recipe_id = {recipe_id}), '') || ' ' || "
+    "WHERE ri.recipe_id = r.id), '') || ' ' || "
     "coalesce((SELECT group_concat(k.name, ' ') FROM recipe_keywords rk "
-    "JOIN keywords k ON k.id = rk.keyword_id WHERE rk.recipe_id = {recipe_id}), '')"
+    "JOIN keywords k ON k.id = rk.keyword_id WHERE rk.recipe_id = r.id), '')"
 )
 
 _TABLE_DDL = (
@@ -46,27 +49,21 @@ _TABLE_DDL = (
 )
 
 
-def _document(recipe_id: str, book_id: str, name_folded: str) -> str:
-    return _DOCUMENT.format(recipe_id=recipe_id, book_id=book_id, name_folded=name_folded)
-
-
 def _refresh_one(recipe_id: str) -> str:
     """A trigger body that rebuilds one recipe's row (delete then re-insert)."""
-    document = _document("r.id", "r.book_id", "r.name_folded")
     return (
         f"DELETE FROM recipe_search WHERE recipe_id = {recipe_id}; "
         f"INSERT INTO recipe_search(recipe_id, doc) "
-        f"SELECT r.id, {document} FROM recipes r WHERE r.id = {recipe_id};"
+        f"SELECT r.id, {_DOCUMENT} FROM recipes r WHERE r.id = {recipe_id};"
     )
 
 
 def _refresh_set(selection: str) -> str:
     """A trigger body that rebuilds every recipe named by ``selection`` — a subquery,
     or a comma-separated list such as ``old.recipe_id, new.recipe_id``."""
-    document = _document("r.id", "r.book_id", "r.name_folded")
     return (
         f"DELETE FROM recipe_search WHERE recipe_id IN ({selection}); "
-        f"INSERT INTO recipe_search(recipe_id, doc) SELECT r.id, {document} FROM recipes r "
+        f"INSERT INTO recipe_search(recipe_id, doc) SELECT r.id, {_DOCUMENT} FROM recipes r "
         f"WHERE r.id IN ({selection});"
     )
 
@@ -78,7 +75,7 @@ def _trigger_specs() -> dict[str, tuple[str, str]]:
     return {
         "recipe_search_recipe_insert": ("AFTER INSERT ON recipes", _refresh_one("new.id")),
         "recipe_search_recipe_update": (
-            "AFTER UPDATE OF name, book_id ON recipes",
+            "AFTER UPDATE OF name, book_id, summary, alternate_name ON recipes",
             _refresh_one("new.id"),
         ),
         "recipe_search_recipe_delete": (
@@ -144,8 +141,7 @@ def backfill_statement() -> str:
     migration and the reindex script, not for per-write use. **Insert-only**: it does
     not clear existing rows, so callers must start from an empty index (the migration
     creates a fresh table; ``reindex_all`` deletes first)."""
-    document = _document("r.id", "r.book_id", "r.name_folded")
-    return f"INSERT INTO recipe_search(recipe_id, doc) SELECT r.id, {document} FROM recipes r"
+    return f"INSERT INTO recipe_search(recipe_id, doc) SELECT r.id, {_DOCUMENT} FROM recipes r"
 
 
 def ensure_search_index(session: Session) -> None:

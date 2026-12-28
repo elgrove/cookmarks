@@ -14,6 +14,8 @@ const recipeSchema = z.object({
 	bookAuthor: z.string(),
 	bookHasCover: z.boolean(),
 	name: z.string(),
+	alternateName: z.string().nullable(),
+	summary: z.string().nullable(),
 	description: z.string().nullable(),
 	ingredientsVerbatim: z.array(z.object({ id: z.string(), position: z.number(), text: z.string() })),
 	instructions: z.array(z.string()),
@@ -38,6 +40,8 @@ const trofie: RecipeDetailData = {
 	bookAuthor: 'Vicky Bennison',
 	bookHasCover: true,
 	name: "Rosetta's Trofie with Basil Sauce",
+	alternateName: null,
+	summary: null,
 	description:
 		'A Ligurian classic: hand-rolled trofie tossed through a vivid basil pesto pounded by hand. Rosetta has made it this way for sixty years.',
 	ingredientsVerbatim: lines([
@@ -92,6 +96,43 @@ const unit: VerifiableUnit<Props> = {
 			id: 'image-in-source',
 			description: 'the source carried an image: a bordered figure renders it from the API',
 			props: { recipe: { ...trofie, hasImage: true } }
+		},
+		{
+			id: 'subtitle-summary',
+			description: 'the summary is the subtitle, ahead of an alternate name',
+			props: {
+				recipe: {
+					...trofie,
+					name: 'Burghul Bi Banadoura',
+					summary: 'Bulgur pilaf with tomato and allspice',
+					alternateName: 'Bulgur with Tomato'
+				}
+			}
+		},
+		{
+			id: 'subtitle-alternate-name',
+			description: 'without a summary, the alternate name is the subtitle',
+			props: {
+				recipe: { ...trofie, name: 'Pollo alla Cacciatora', alternateName: 'Hunter’s Chicken' }
+			}
+		},
+		{
+			id: 'subtitle-blank',
+			description: 'probe: blank summary and alternate name count as no subtitle',
+			probe: true,
+			props: { recipe: { ...trofie, summary: '  ', alternateName: '' } }
+		},
+		{
+			id: 'subtitle-long',
+			description: 'probe: a subtitle of the longest usual length wraps under the title',
+			probe: true,
+			props: {
+				recipe: {
+					...trofie,
+					name: 'Dal Makhani',
+					summary: 'Slow-cooked black lentils and kidney beans finished with butter, cream and fenugreek'
+				}
+			}
 		},
 		{
 			id: 'no-keywords',
@@ -212,6 +253,21 @@ const unit: VerifiableUnit<Props> = {
 			check: ({ root, props }) => {
 				const h1 = root.querySelector('.display')?.textContent?.trim() ?? '';
 				return h1 === props.recipe.name || `display="${h1}"`;
+			}
+		},
+		{
+			id: 'subtitle',
+			description:
+				'the subtitle under the title is the summary, else the alternate name; with neither there is no element',
+			check: ({ root, props, fixture }) => {
+				const expected: Record<string, string> = {
+					'subtitle-summary': 'Bulgur pilaf with tomato and allspice',
+					'subtitle-alternate-name': 'Hunter’s Chicken',
+					'subtitle-long': props.recipe.summary ?? ''
+				};
+				const el = root.querySelector('.display + .subtitle');
+				const shown = el?.textContent ?? null;
+				return shown === (expected[fixture.id] ?? null) || `subtitle=${JSON.stringify(shown)}`;
 			}
 		},
 		{

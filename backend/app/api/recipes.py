@@ -200,7 +200,8 @@ def _keyword_match(criterion: ColumnElement[bool]) -> ColumnElement[bool]:
 
 def _relevance_score(terms: list[str]):
     """How well a row answers the query: a name hit beats a keyword hit, which beats
-    a hit only in the book or the ingredients. Ties fall through to the shuffle."""
+    a hit only in the subtitle, the book or the ingredients. Ties fall through to the
+    shuffle."""
     whole = " ".join(terms)
     return case(
         (Recipe.name_folded == whole, 4),
@@ -255,8 +256,8 @@ def _search_conditions(
 ) -> list:
     """The AND-narrowing filter shared by the result rows, total and facets.
 
-    The free-text part is a single FTS5 lookup (MY-214): every term — name, book
-    title/author, ingredient text, canonical ingredient, keyword — is folded into the
+    The free-text part is a single FTS5 lookup (MY-214): every term — name, subtitle,
+    book title/author, ingredient text, canonical ingredient, keyword — is folded into the
     ``recipe_search`` document, so there is no per-term scan of recipes or their
     ingredients. Match is prefix-based; see ``search_index.match_query``.
     """

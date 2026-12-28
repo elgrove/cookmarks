@@ -4,6 +4,7 @@ sync through the write paths the ORM doesn't route through application code."""
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, delete, event, func, select, text
 from sqlalchemy.orm import Session, sessionmaker
@@ -60,6 +61,25 @@ def test_canonical_ingredient_assignment_reindexes(client: TestClient, session: 
     session.commit()
 
     assert _search(client, "flaky")["total"] == 1
+
+
+@pytest.mark.parametrize("field", ["summary", "alternate_name"])
+def test_subtitle_is_searchable_and_reindexed_on_update(
+    client: TestClient, session: Session, field: str
+) -> None:
+    recipe = session.scalars(select(Recipe).where(Recipe.name == "Recipe 1")).one()
+    setattr(recipe, field, "Bulgur pilaf with crème fraîche")
+    session.commit()
+    assert [r["name"] for r in _search(client, "bulgur creme")["items"]] == ["Recipe 1"]
+
+    setattr(recipe, field, "Lentil stew")
+    session.commit()
+    assert _search(client, "bulgur")["total"] == 0
+    assert [r["name"] for r in _search(client, "lentil")["items"]] == ["Recipe 1"]
+
+    setattr(recipe, field, None)
+    session.commit()
+    assert _search(client, "lentil")["total"] == 0
 
 
 def test_deleting_a_recipe_drops_its_index_row(client: TestClient, session: Session) -> None:

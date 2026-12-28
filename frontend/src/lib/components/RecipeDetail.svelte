@@ -6,6 +6,8 @@
 		bookAuthor: string;
 		bookHasCover: boolean;
 		name: string;
+		alternateName: string | null;
+		summary: string | null;
 		description: string | null;
 		ingredientsVerbatim: { id: string; position: number; text: string }[];
 		instructions: string[];
@@ -41,7 +43,7 @@
 
 <script lang="ts">
 	import { plainText } from '$lib/html';
-	import { cleanTitle } from '$lib/title';
+	import { cleanTitle, recipeSubtitle } from '$lib/title';
 	import { keywordHref } from '$lib/api/recipes';
 	import type { ListMembership } from '$lib/api/lists';
 	import FavouriteToggle from './FavouriteToggle.svelte';
@@ -76,6 +78,7 @@
 
 	// The book's display title (pre-colon) for the breadcrumb and provenance.
 	let bookTitle = $derived(cleanTitle(recipe.bookTitle));
+	let subtitle = $derived(recipeSubtitle(recipe.summary, recipe.alternateName));
 	// Calibre descriptions carry HTML; render the intro as plain serif text.
 	let lede = $derived(plainText(recipe.description ?? ''));
 </script>
@@ -170,6 +173,7 @@
 		<div class="head">
 			<div class="head-main">
 				<h1 class="display">{recipe.name}</h1>
+				{#if subtitle}<p class="subtitle">{subtitle}</p>{/if}
 				{#if recipe.keywords.length}
 					<div class="chips">
 						{#each recipe.keywords as kw (kw)}
@@ -369,6 +373,14 @@
 		letter-spacing: -0.02em;
 		margin: 0;
 		overflow-wrap: break-word;
+	}
+	.subtitle {
+		font-family: var(--f-grotesk);
+		font-size: 1.25rem;
+		line-height: 1.4;
+		margin: 0.9rem 0 0;
+		max-width: 42rem;
+		overflow-wrap: anywhere;
 	}
 	.chips {
 		display: flex;

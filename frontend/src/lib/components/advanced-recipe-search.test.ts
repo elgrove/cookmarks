@@ -134,6 +134,8 @@ describe('advanced search draft', () => {
 						{
 							id: 'r1',
 							name: 'Roast',
+							alternate_name: null,
+							summary: null,
 							book_id: 'b1',
 							book_title: 'Book',
 							book_author: 'Author',

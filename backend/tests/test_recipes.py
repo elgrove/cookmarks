@@ -118,6 +118,22 @@ def test_relevance_puts_name_matches_first(client: TestClient, session: Session)
     assert names == ["Anchovy Butter", "Recipe 0"]
 
 
+def test_relevance_puts_title_match_above_subtitle_match(
+    client: TestClient, session: Session
+) -> None:
+    by_name = {r.name: r for r in session.scalars(select(Recipe))}
+    by_name["Recipe 1"].name = "Lamb with Bulgur"
+    by_name["Recipe 0"].summary = "Bulgur"
+    by_name["Recipe 2"].alternate_name = "Bulgur Pilaf"
+    session.commit()
+    # Equal scores fall through to the shuffle, so one seed could pass by luck.
+    for seed in range(10):
+        params = {"q": "bulgur", "sort": "relevance", "seed": seed}
+        names = [r["name"] for r in client.get("/api/recipes", params=params).json()["items"]]
+        assert names[0] == "Lamb with Bulgur"
+        assert sorted(names[1:]) == ["Recipe 0", "Recipe 2"]
+
+
 def test_search_matches_book_author(client: TestClient) -> None:
     body = client.get("/api/recipes", params={"q": "author one"}).json()
     assert body["total"] == 3

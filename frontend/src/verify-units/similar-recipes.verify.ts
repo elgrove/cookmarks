@@ -7,6 +7,8 @@ type Props = SimilarRecipesProps;
 const rowSchema = z.object({
 	id: z.string(),
 	name: z.string(),
+	alternateName: z.string().nullable(),
+	summary: z.string().nullable(),
 	bookId: z.string(),
 	bookTitle: z.string(),
 	bookAuthor: z.string(),
@@ -23,6 +25,8 @@ const neighbours: Props['recipes'] = [
 	{
 		id: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
 		name: 'Coconut Dal with Tempered Spices',
+		alternateName: null,
+		summary: null,
 		bookId: 'a0054f3d-3f99-4502-aa48-dc933c13fab8',
 		bookTitle: 'Made in India',
 		bookAuthor: 'Meera Sodha',
@@ -31,6 +35,8 @@ const neighbours: Props['recipes'] = [
 	{
 		id: '11111111-1111-4111-8111-111111111111',
 		name: 'Red Lentil & Squash Soup',
+		alternateName: null,
+		summary: null,
 		bookId: 'b1165g4e-4g00-5613-bb59-ed044f24g406',
 		bookTitle: 'Simple',
 		bookAuthor: 'Yotam Ottolenghi',
@@ -39,6 +45,8 @@ const neighbours: Props['recipes'] = [
 	{
 		id: '22222222-2222-4222-8222-222222222222',
 		name: 'Spiced Chickpeas with Yoghurt',
+		alternateName: null,
+		summary: null,
 		bookId: 'c2276h5f-5h11-6724-cc60-fe155g35h517',
 		bookTitle: 'A Modern Way to Cook',
 		bookAuthor: 'Anna Jones',

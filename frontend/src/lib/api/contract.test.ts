@@ -178,6 +178,22 @@ describe('api wire contract', () => {
 		).not.toThrow();
 	});
 
+	it('keeps both subtitle fields on every recipe shape', () => {
+		const semantic = semanticSearchResultsSchema.parse(load('semanticsearch.example.json'));
+		expect(semantic.items[0].summary).toBe('Black lentil and kidney bean stew');
+		const shapes = [
+			recipeDetailSchema.parse(load('recipe.example.json')),
+			bookDetailSchema.parse(load('bookdetail.example.json')).recipes[0],
+			listDetailSchema.parse(load('listdetail.example.json')).recipes[0],
+			recipeSearchResultsSchema.parse(load('recipes.example.json')).items[0].other_versions[0],
+			similarRecipesSchema.parse(load('similar.example.json')).items[0]
+		];
+		for (const shape of shapes) {
+			expect(shape).toHaveProperty('summary');
+			expect(shape).toHaveProperty('alternate_name');
+		}
+	});
+
 	it('asks both searches to group versions', async () => {
 		const urls: string[] = [];
 		const respond = (file: string) => async (url: RequestInfo | URL) => {
