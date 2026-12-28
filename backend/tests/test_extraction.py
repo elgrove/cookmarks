@@ -883,7 +883,6 @@ def test_reextraction_preserves_existing_structured_data(db: sessionmaker[Sessio
         original_line_id = recipe.ingredients[0].id
         recipe.facets = [RecipeFacet(facet_value_id=facet_value.id)]
         recipe.cuisines = [RecipeCuisine(cuisine_id="italian")]
-        recipe.alternate_name = "Pasta Supper"
         recipe.summary = "A quick pasta dish."
         assert recipe.enrichment_state is not None
         recipe.enrichment_state.status = RecipeEnrichmentStatus.COMPLETE
@@ -911,7 +910,6 @@ def test_reextraction_preserves_existing_structured_data(db: sessionmaker[Sessio
         assert recipe.ingredients[1].canonical_ingredient_id is None
         assert [fact.facet_value.name for fact in recipe.facets] == ["Main"]
         assert [cuisine.cuisine_id for cuisine in recipe.cuisines] == ["italian"]
-        assert recipe.alternate_name == "Pasta Supper"
         assert recipe.summary == "A quick pasta dish."
         assert {keyword.name for keyword in recipe.keywords} == {"italian", "quick"}
         assert recipe.enrichment_state is not None

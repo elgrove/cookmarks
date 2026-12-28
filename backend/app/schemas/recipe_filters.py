@@ -7,7 +7,6 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 FilterField = Literal[
     "name",
-    "alternate_name",
     "summary",
     "description",
     "ingredients",
@@ -54,6 +53,12 @@ class RecipeFilterRule(BaseModel):
     field: FilterField
     operator: FilterOperator
     value: str | bool | None = None
+
+    @field_validator("field", mode="before")
+    @classmethod
+    def map_retired_field(cls, value: object) -> object:
+        """Old links can still name ``alternate_name``, whose text now lives in ``summary``."""
+        return "summary" if value == "alternate_name" else value
 
     @model_validator(mode="after")
     def validate_rule(self) -> Self:

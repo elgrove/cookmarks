@@ -1,9 +1,9 @@
 """The FTS5 search index behind recipe search.
 
 This module owns a single FTS5 virtual table, ``recipe_search``, holding one
-concatenated document per recipe: name, subtitle (summary and alternate name), book
-title and author, ingredient lines, canonical ingredients and keywords. It replaces
-per-term ``%term%`` LIKE scans across ``recipes``, ``books`` and ``recipe_ingredients`` —
+concatenated document per recipe: name, subtitle (``summary``), book title
+and author, ingredient lines, canonical ingredients and keywords. It replaces per-term
+``%term%`` LIKE scans across ``recipes``, ``books`` and ``recipe_ingredients`` —
 at 29k recipes and 300k ingredient rows those cost 0.5-1s per query, and every facet
 request repeated the whole scan.
 
@@ -31,7 +31,6 @@ from sqlalchemy.orm import Session
 _DOCUMENT = (
     "coalesce(r.name_folded, '') || ' ' || "
     "coalesce(r.summary, '') || ' ' || "
-    "coalesce(r.alternate_name, '') || ' ' || "
     "coalesce((SELECT b.title_folded || ' ' || b.author_folded FROM books b "
     "WHERE b.id = r.book_id), '') || ' ' || "
     "coalesce((SELECT group_concat(ri.text, ' ') FROM recipe_ingredients ri "
@@ -75,7 +74,7 @@ def _trigger_specs() -> dict[str, tuple[str, str]]:
     return {
         "recipe_search_recipe_insert": ("AFTER INSERT ON recipes", _refresh_one("new.id")),
         "recipe_search_recipe_update": (
-            "AFTER UPDATE OF name, book_id, summary, alternate_name ON recipes",
+            "AFTER UPDATE OF name, book_id, summary ON recipes",
             _refresh_one("new.id"),
         ),
         "recipe_search_recipe_delete": (

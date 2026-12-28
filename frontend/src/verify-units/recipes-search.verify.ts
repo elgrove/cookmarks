@@ -8,7 +8,6 @@ function recipe(over: Partial<RecipeSearchResult> = {}): RecipeSearchResult {
 	return {
 		id: over.id ?? 'r1',
 		name: over.name ?? 'Dal Makhani',
-		alternate_name: over.alternate_name ?? null,
 		summary: over.summary ?? null,
 		book_id: over.book_id ?? 'b1',
 		book_title: over.book_title ?? 'Made in India',
@@ -36,16 +35,15 @@ const subtitledResults: RecipeSearchResult[] = [
 	recipe({
 		id: 's1',
 		name: 'Burghul Bi Banadoura',
-		summary: SUBTITLES['Burghul Bi Banadoura'],
-		alternate_name: 'Bulgur with Tomato'
+		summary: SUBTITLES['Burghul Bi Banadoura']
 	}),
 	recipe({
 		id: 's2',
 		name: 'Pollo alla Cacciatora',
-		alternate_name: SUBTITLES['Pollo alla Cacciatora']
+		summary: SUBTITLES['Pollo alla Cacciatora']
 	}),
 	recipe({ id: 's3', name: 'Tomato Soup' }),
-	recipe({ id: 's4', name: 'Blank Fields', summary: '  ', alternate_name: '' }),
+	recipe({ id: 's4', name: 'Blank Fields', summary: '  ' }),
 	recipe({ id: 's5', name: 'Dal Makhani', summary: SUBTITLES['Dal Makhani'] })
 ];
 
@@ -172,7 +170,7 @@ const unit: VerifiableUnit<Props> = {
 		{
 			id: 'subtitles',
 			description:
-				'probe: rows with a summary, an alternate name only, neither, blank text and a long subtitle',
+				'probe: rows with a summary, none, blank text and a long subtitle',
 			probe: true,
 			props: {
 				status: 'results',
@@ -537,7 +535,7 @@ const unit: VerifiableUnit<Props> = {
 		{
 			id: 'row-subtitles',
 			description:
-				'a row shows its summary, else its alternate name; a row with neither has no subtitle element',
+				'a row shows its summary; a row without one has no subtitle element',
 			onlyFixtures: ['subtitles'],
 			check: ({ root }) => {
 				const rows = [...root.querySelectorAll('.rows .row')];

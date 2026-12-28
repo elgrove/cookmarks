@@ -91,8 +91,6 @@
     "key_ingredients": [
       "Yellowtail Fillet"
     ],
-    "alternate_name": null,
-    "accepted_alternate_names": [],
     "summary": "Yellowtail in soy-mirin sauce",
     "accepted_summaries": [
       "Yellowtail in soy-mirin sauce",
@@ -265,8 +263,6 @@
       "Tomato",
       "Greek Yoghurt"
     ],
-    "alternate_name": null,
-    "accepted_alternate_names": [],
     "summary": "Layered aubergine with tomato sauce and yoghurt",
     "accepted_summaries": [
       "Layered aubergine with tomato sauce and yoghurt"
@@ -436,8 +432,6 @@
     "key_ingredients": [
       "Udon Noodles"
     ],
-    "alternate_name": null,
-    "accepted_alternate_names": [],
     "summary": "Udon noodles in Japanese curry broth",
     "accepted_summaries": [
       "Udon noodles in Japanese curry broth",
@@ -600,8 +594,6 @@
       "Tamarind Pulp",
       "Shrimp"
     ],
-    "alternate_name": null,
-    "accepted_alternate_names": [],
     "summary": "Rice noodles with prawns and tamarind",
     "accepted_summaries": [
       "Rice noodles with prawns and tamarind",
@@ -737,8 +729,6 @@
       "Butter",
       "Buttermilk"
     ],
-    "alternate_name": null,
-    "accepted_alternate_names": [],
     "summary": null,
     "accepted_summaries": []
   },
@@ -833,15 +823,11 @@
       "chicken",
       "almond"
     ],
-    "alternate_name": "Almond Chicken",
-    "accepted_alternate_names": [
+    "summary": "Almond Chicken",
+    "accepted_summaries": [
       "Almond Chicken",
       "Chicken in Almond Sauce",
-      "Chicken with Almond Sauce"
-    ],
-    "summary": null,
-    "accepted_summaries": [
-      null,
+      "Chicken with Almond Sauce",
       "Chicken baked in an almond sauce."
     ]
   },
@@ -944,16 +930,12 @@
       "spinach",
       "rice flour"
     ],
-    "alternate_name": "Puréed Spinach",
-    "accepted_alternate_names": [
+    "summary": "Puréed Spinach",
+    "accepted_summaries": [
       "Puréed Spinach",
       "Pureed Spinach",
       "Spinach Purée",
       "Spinach Puree"
-    ],
-    "summary": null,
-    "accepted_summaries": [
-      null
     ]
   },
   {
@@ -1034,8 +1016,6 @@
       "chilli piquin",
       "chilli piquin"
     ],
-    "alternate_name": null,
-    "accepted_alternate_names": [],
     "summary": "Corn in broth with epazote and chilli",
     "accepted_summaries": [
       "Corn in broth with epazote and chilli"
@@ -1230,8 +1210,6 @@
       "ancho chilli",
       "chicken breast"
     ],
-    "alternate_name": null,
-    "accepted_alternate_names": [],
     "summary": "Chicken in dark chilli, nut, and chocolate sauce",
     "accepted_summaries": [
       "Chicken in dark chilli, nut, and chocolate sauce"

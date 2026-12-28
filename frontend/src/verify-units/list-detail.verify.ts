@@ -21,7 +21,6 @@ function recipe(over: Partial<RecipeRowData> = {}): RecipeRowData {
 	return {
 		id: over.id ?? 'r1',
 		name: over.name ?? 'Dal Makhani',
-		alternateName: over.alternateName ?? null,
 		summary: over.summary ?? null,
 		bookId: over.bookId ?? 'b1',
 		bookTitle: over.bookTitle ?? 'Made in India',

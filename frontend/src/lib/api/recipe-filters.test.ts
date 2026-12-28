@@ -41,6 +41,13 @@ describe('advanced filter URL contract', () => {
 			criteriaFromParams(new URLSearchParams('keyword=Quick&keyword=slow++roast')).keywords
 		).toEqual(['quick', 'slow roast']);
 	});
+	it('opens an old link that filters on the alternate name as a subtitle filter', () => {
+		const rule = { operator: 'contains', value: 'bulgur' };
+		const old = { version: 1, match: 'all', rules: [{ field: 'alternate_name', ...rule }] };
+		expect(
+			criteriaFromParams(new URLSearchParams({ filters: JSON.stringify(old) })).filters?.rules
+		).toEqual([{ field: 'summary', ...rule }]);
+	});
 	it.each([
 		'{',
 		'null',

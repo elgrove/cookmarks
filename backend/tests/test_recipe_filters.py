@@ -41,7 +41,6 @@ def rule(field: str, operator: str, value: Any = None) -> dict[str, Any]:
         ("description", "not_contains", "pasta", 2),
         ("description", "is_empty", None, 2),
         ("description", "is_not_empty", None, 1),
-        ("alternate_name", "is_empty", None, 3),
         ("summary", "is_empty", None, 3),
         ("ingredients", "contains", "anchovy", 1),
         ("ingredients", "neq", "200g pasta", 2),
@@ -65,6 +64,16 @@ def test_fields(client: TestClient, field: str, operator: str, value: Any, count
     response = query(client, rule(field, operator, value))
     assert response.status_code == 200, response.text
     assert response.json()["total"] == count
+
+
+def test_old_alternate_name_filter_matches_the_subtitle(
+    client: TestClient, session: Session
+) -> None:
+    recipe = session.scalars(select(Recipe).where(Recipe.name == "Recipe 1")).one()
+    recipe.summary = "Bulgur pilaf"
+    session.commit()
+    old_rule = rule("alternate_name", "contains", "bulgur")
+    assert [item["name"] for item in query(client, old_rule).json()["items"]] == ["Recipe 1"]
 
 
 def test_categories_and_negative_collection(client: TestClient, session: Session) -> None:

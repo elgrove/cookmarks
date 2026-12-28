@@ -107,16 +107,14 @@ def test_apply_enrichment_replaces_all_derived_facts_atomically(session) -> None
 def test_apply_enrichment_persists_recipe_descriptors(session) -> None:
     recipe = _recipe(session)
     response = _response(
-        alternate_name="Tamarind Lentil Broth",
-        summary=None,
+        summary="Tamarind Lentil Broth",
     )
 
     apply_enrichment(session, recipe.id, response, provider=StubProvider(""), model="stub")
     session.commit()
     session.refresh(recipe)
 
-    assert recipe.alternate_name == "Tamarind Lentil Broth"
-    assert recipe.summary is None
+    assert recipe.summary == "Tamarind Lentil Broth"
 
 
 def test_empty_keywords_replace_previous_keywords(session) -> None:
@@ -227,14 +225,13 @@ def test_stage2_prompt_distinguishes_title_descriptor_outcomes() -> None:
         }
     )
 
-    assert '"Bharli Mirchi" -> a: "Stuffed Chillies", s: null' in prompt
-    assert '"Mouna Au Lait" -> a: "Milk Bread", s: null' in prompt
-    assert '"Bhel Puri" -> a: null, s: "Puffed rice with tamarind chutney"' in prompt
-    assert '"Gazpacho" -> a: null, s: "Chilled tomato and pepper soup"' in prompt
-    assert '"Pomodori Fritti" -> a: null, s: "Fried tomato slices with cornmeal crust"' in prompt
+    assert '"Bharli Mirchi" -> s: "Stuffed Chillies"' in prompt
+    assert '"Mouna Au Lait" -> s: "Milk Bread"' in prompt
+    assert '"Bhel Puri" -> s: "Puffed rice with tamarind chutney"' in prompt
+    assert '"Gazpacho" -> s: "Chilled tomato and pepper soup"' in prompt
+    assert '"Pomodori Fritti" -> s: "Fried tomato slices with cornmeal crust"' in prompt
     assert '"Pickled Pears With Thyme, Chilli & Coriander"' in prompt
     assert '"Simmered Mackerel With Radish"' in prompt
-    assert "Never return both 'a' and 's'." in prompt
 
 
 def test_response_rejects_extra_fields() -> None:
@@ -243,11 +240,11 @@ def test_response_rejects_extra_fields() -> None:
 
 
 def test_schema_version_tracks_the_bounded_output_change() -> None:
-    assert SCHEMA_VERSION == "v10"
+    assert SCHEMA_VERSION == "v11"
 
 
 def test_summary_rejects_invalid_length_or_format() -> None:
-    with pytest.raises(ValidationError, match="3 to 12 words"):
+    with pytest.raises(ValidationError, match="2 to 12 words"):
         Stage2Response.model_validate(
             {
                 "s": "Corn kernels in broth with epazote chilli lime cheese and avocado crema salsa"
@@ -264,6 +261,12 @@ def test_summary_rejects_invalid_length_or_format() -> None:
         {"s": "Corn kernels in broth with epazote chilli lime cheese avocado crema salsa"}
     )
     assert twelve_words.summary == "Corn kernels in broth with epazote chilli lime cheese avocado crema salsa"
+
+    with pytest.raises(ValidationError, match="2 to 12 words"):
+        Stage2Response.model_validate({"s": "Corn"})
+
+    translation = Stage2Response.model_validate({"s": "Stuffed Chillies"})
+    assert translation.summary == "Stuffed Chillies"
 
     response = Stage2Response.model_validate({"s": "Corn in broth with epazote"})
     assert response.summary == "Corn in broth with epazote"

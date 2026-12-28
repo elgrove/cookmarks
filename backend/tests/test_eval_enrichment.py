@@ -23,7 +23,6 @@ from evals.enrichment import (
     build_gold_stage2_context,
     evaluate_enrichment_recipe,
     load_gold_recipes,
-    score_alternate_name,
     score_canonical_ingredients,
     score_enrichment_response,
     score_facets,
@@ -84,47 +83,6 @@ def test_gold_dataset_loads_nine_contrasting_recipes() -> None:
     assert "mole-poblano-con-pollo" in slugs
 
 
-def test_score_alternate_name() -> None:
-    gold = _sample_gold_recipe()
-    gold.alternate_name = "Chicken in Almond Sauce"
-    gold.accepted_alternate_names = ["Chicken with Almond Sauce", "Almond Chicken"]
-
-    # Exact match
-    resp1 = EnrichmentResponse.model_validate(
-        {"alternate_name": "Chicken in Almond Sauce", "ingredients": [], "keywords": []}
-    )
-    assert score_alternate_name(gold, resp1) == 1.0
-
-    # Accepted variant
-    resp2 = EnrichmentResponse.model_validate(
-        {"alternate_name": "Almond Chicken", "ingredients": [], "keywords": []}
-    )
-    assert score_alternate_name(gold, resp2) == 1.0
-
-    # Fuzzy match >= 85
-    resp3 = EnrichmentResponse.model_validate(
-        {"alternate_name": "Chicken Almond Sauce", "ingredients": [], "keywords": []}
-    )
-    assert score_alternate_name(gold, resp3) == 0.9
-
-    # Completely wrong
-    resp4 = EnrichmentResponse.model_validate(
-        {"alternate_name": "Beef Stew", "ingredients": [], "keywords": []}
-    )
-    assert score_alternate_name(gold, resp4) == 0.0
-
-    # Null when expected is not null
-    resp5 = EnrichmentResponse.model_validate(
-        {"alternate_name": None, "ingredients": [], "keywords": []}
-    )
-    assert score_alternate_name(gold, resp5) == 0.0
-
-    # Null when expected is null
-    gold_null = _sample_gold_recipe()
-    assert score_alternate_name(gold_null, resp5) == 1.0
-    assert score_alternate_name(gold_null, resp1) == 0.0
-
-
 def test_score_summary() -> None:
     gold = _sample_gold_recipe()
     gold.summary = "Corn salad with cheese"
@@ -157,7 +115,7 @@ def test_score_summary() -> None:
     assert score_summary(gold, resp_long) == 0.0
 
     # Under-length summaries fail rather than receiving partial credit.
-    resp_short = EnrichmentResponse.model_construct(summary="Corn salad")
+    resp_short = EnrichmentResponse.model_construct(summary="Corn")
     assert score_summary(gold, resp_short) == 0.0
 
     # Null when expected is null

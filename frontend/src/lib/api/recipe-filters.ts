@@ -16,7 +16,6 @@ export const categoryLabels: Record<string, string> = {
 };
 export const filterFields = [
 	'name',
-	'alternate_name',
 	'summary',
 	'description',
 	'ingredients',
@@ -32,7 +31,6 @@ export const filterFields = [
 export type FilterField = (typeof filterFields)[number];
 export const fieldLabels: Record<FilterField, string> = {
 	name: 'Recipe name',
-	alternate_name: 'Alternate name',
 	summary: 'Subtitle',
 	description: 'Description',
 	ingredients: 'Ingredient text',
@@ -80,7 +78,11 @@ export function operatorsFor(field: FilterField): FilterOperator[] {
 }
 export const ruleSchema = z
 	.object({
-		field: z.enum(filterFields),
+		// Old links can still name `alternate_name`, whose text now lives in `summary`.
+		field: z.preprocess(
+			(field) => (field === 'alternate_name' ? 'summary' : field),
+			z.enum(filterFields)
+		),
 		operator: z.enum([
 			'eq',
 			'neq',

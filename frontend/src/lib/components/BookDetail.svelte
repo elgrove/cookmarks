@@ -2,7 +2,6 @@
 	export type BookDetailRecipe = {
 		id: string;
 		name: string;
-		alternateName: string | null;
 		summary: string | null;
 		keywords: string[];
 	};
@@ -53,7 +52,7 @@
 
 <script lang="ts">
 	import { plainText } from '$lib/html';
-	import { cleanTitle, recipeSubtitle, titleSubtitle } from '$lib/title';
+	import { cleanTitle, titleSubtitle } from '$lib/title';
 	import { keywordHref } from '$lib/api/recipes';
 	import { bookFileUrl } from '$lib/api/books';
 	import { warmBookCache } from '$lib/reader/book-download';
@@ -240,7 +239,7 @@
 			{:else}
 				<ul class="index">
 					{#each book.recipes as recipe (recipe.id)}
-						{@const rsub = recipeSubtitle(recipe.summary, recipe.alternateName)}
+						{@const rsub = recipe.summary?.trim()}
 						<li data-verify-recipe={recipe.id}>
 							<div class="entry">
 								<div class="rtext">

@@ -11,7 +11,6 @@
 	export type RecipeRowData = {
 		id: string;
 		name: string;
-		alternateName: string | null;
 		summary: string | null;
 		bookId: string;
 		bookTitle: string;
@@ -23,7 +22,7 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { cleanTitle, recipeSubtitle } from '$lib/title';
+	import { cleanTitle } from '$lib/title';
 	import { keywordHref } from '$lib/api/recipes';
 	import RowListPicker from './RowListPicker.svelte';
 
@@ -41,7 +40,6 @@
 	let {
 		id,
 		name,
-		alternateName,
 		summary,
 		bookId,
 		bookTitle,
@@ -81,7 +79,7 @@
 
 	// Calibre titles carry a subtitle after a colon; show the clean pre-colon title.
 	let displayTitle = $derived(cleanTitle(bookTitle));
-	let subtitle = $derived(recipeSubtitle(summary, alternateName));
+	let subtitle = $derived(summary?.trim());
 
 	// Rotating chip tints (DESIGN §3.1).
 	const tints = ['clay', 'blue', 'green'] as const;

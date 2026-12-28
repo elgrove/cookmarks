@@ -6,7 +6,6 @@
 		bookAuthor: string;
 		bookHasCover: boolean;
 		name: string;
-		alternateName: string | null;
 		summary: string | null;
 		description: string | null;
 		ingredientsVerbatim: { id: string; position: number; text: string }[];
@@ -43,7 +42,7 @@
 
 <script lang="ts">
 	import { plainText } from '$lib/html';
-	import { cleanTitle, recipeSubtitle } from '$lib/title';
+	import { cleanTitle } from '$lib/title';
 	import { keywordHref } from '$lib/api/recipes';
 	import type { ListMembership } from '$lib/api/lists';
 	import FavouriteToggle from './FavouriteToggle.svelte';
@@ -78,7 +77,7 @@
 
 	// The book's display title (pre-colon) for the breadcrumb and provenance.
 	let bookTitle = $derived(cleanTitle(recipe.bookTitle));
-	let subtitle = $derived(recipeSubtitle(recipe.summary, recipe.alternateName));
+	let subtitle = $derived(recipe.summary?.trim());
 	// Calibre descriptions carry HTML; render the intro as plain serif text.
 	let lede = $derived(plainText(recipe.description ?? ''));
 </script>

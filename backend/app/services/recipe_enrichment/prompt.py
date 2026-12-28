@@ -42,7 +42,7 @@ Do not decide which ingredients are key. Stage 2 owns all recipe-level interpret
 Wire keys: i list of {id: line ID, n: canonical ingredient name or null}."""
 
 _STAGE2_INSTRUCTIONS = """You make recipe-level semantic decisions from extracted canonical ingredients and cooking instructions. Return only valid JSON.
-Decide key ingredients, cuisines, cooking methods, courses, residual keywords, alternate name, and summary using the recipe title, book title, author, cooking instructions, and extracted ingredient list.
+Decide key ingredients, cuisines, cooking methods, courses, residual keywords, and summary using the recipe title, book title, author, cooking instructions, and extracted ingredient list.
 
 Key ingredients (k):
 - Select one to three canonical ingredient names strictly from the supplied `ingredients` list that define the dish identity, such as the main protein, star vegetable, or signature flavour.
@@ -83,13 +83,13 @@ Residual Keywords (w):
 - Do NOT repeat any cuisine, method, course, or ingredient name in keywords.
 - Do not add filler keywords.
 
-Title descriptor decision (a and s):
-- Return exactly one descriptor outcome. Never return both 'a' and 's'.
-- Literal native-language description: if the title directly names ordinary food, ingredients, or a dish form in its native language and its English translation makes the dish self-descriptive, return that translation in Title Case UK-English as 'a'; set 's' to null. This is not a named dish. Examples: "Bharli Mirchi" -> a: "Stuffed Chillies", s: null; "Mouna Au Lait" -> a: "Milk Bread", s: null; "Patl\u0131can Biber Tavas\u0131 Yo\u011furtlu Sarm\u0131sakl\u0131 Ve Domates Soslu" -> a: "Fried Aubergine and Pepper with Tomato and Garlic Yoghurt Sauce", s: null.
-- Named cultural dish, opaque title, or generic translation: if the title is a conventional dish name, regional name, loanword, or its literal English translation would still be too generic to explain the dish, set 'a' to null and provide 's'. Never translate a named dish word by word. Examples: "Bhel Puri" -> a: null, s: "Puffed rice with tamarind chutney"; "Gazpacho" -> a: null, s: "Chilled tomato and pepper soup"; "Pomodori Fritti" -> a: null, s: "Fried tomato slices with cornmeal crust".
-- Self-descriptive English title: if the English title already tells the reader what food it is and its defining ingredient or sauce, set both 'a' and 's' to null. A simple cooking-method word does not make a title opaque. Examples: "Pickled Pears With Thyme, Chilli & Coriander", "Greek Breads With Green Onions", "Courgette Noodles With Callaloo Pesto", and "Simmered Mackerel With Radish".
+Title descriptor decision (s):
+- Return exactly one descriptor outcome in 's': a translation, a food-first summary, or null.
+- Literal native-language description: if the title directly names ordinary food, ingredients, or a dish form in its native language and its English translation makes the dish self-descriptive, return that translation in Title Case UK-English, in at least two words. This is not a named dish. Examples: "Bharli Mirchi" -> s: "Stuffed Chillies"; "Mouna Au Lait" -> s: "Milk Bread"; "Patl\u0131can Biber Tavas\u0131 Yo\u011furtlu Sarm\u0131sakl\u0131 Ve Domates Soslu" -> s: "Fried Aubergine and Pepper with Tomato and Garlic Yoghurt Sauce".
+- Named cultural dish, opaque title, or generic translation: if the title is a conventional dish name, regional name, loanword, or its literal English translation would still be too generic to explain the dish, return a food-first summary. Never translate a named dish word by word. Examples: "Bhel Puri" -> s: "Puffed rice with tamarind chutney"; "Gazpacho" -> s: "Chilled tomato and pepper soup"; "Pomodori Fritti" -> s: "Fried tomato slices with cornmeal crust".
+- Self-descriptive English title: if the English title already tells the reader what food it is and its defining ingredient or sauce, set 's' to null. A simple cooking-method word does not make a title opaque. Examples: "Pickled Pears With Thyme, Chilli & Coriander", "Greek Breads With Green Onions", "Courgette Noodles With Callaloo Pesto", and "Simmered Mackerel With Radish".
 
-Summary style (s):
+Food-first summary style (s, when it is not a translation):
 - A cold, food-first descriptor of 3 to 8 words. It is a label, not a sentence: do not add a full stop.
 - State only the food and its primary component or sauce. Do not describe the method, serving details, garnish, or extra ingredients unless needed to identify the food.
 - For noodle dishes, name the noodle type or base grain, not the cooking method.
@@ -105,7 +105,7 @@ Summary style (s):
 - Style: Never start with "A" or "An". Describe the food directly, without praise or decorative language. Stop after the essential food components.
 - FORBIDDEN WORDS: NEVER use any of these words or phrases in 's': "spiced", "ground", "coated", "with spices", "until tender", "rich", "deep", "complex", "classic", "fresh", "crisp", "creamy", "fragrant", "vibrant", "delicate", "luscious", "aromatic", "warming", "luxurious", "silky", "tender", "golden", "finished".
 
-Wire keys: k key ingredient names; c cuisine IDs; m methods {v ID, p primary}; o course IDs; w keywords; a alternate name or null; s summary or null."""
+Wire keys: k key ingredient names; c cuisine IDs; m methods {v ID, p primary}; o course IDs; w keywords; s summary or null."""
 
 
 def build_stage1_prompt(context: dict) -> str:
@@ -130,9 +130,9 @@ def build_stage2_prompts(context: dict) -> tuple[str, str]:
     user = (
         "Recipe context:\n"
         + json.dumps(context["recipe"], ensure_ascii=False)
-        + "\n\nEnrich this recipe with key ingredients (1-3), cuisines, methods, courses, residual keywords, alternate name (a), and summary (s).\n"
-        + "- Apply the title descriptor decision exactly: a literal native-language description gets English translation in \"a\" and null \"s\"; a named cultural dish or opaque title gets null \"a\" and a food-first \"s\"; a self-descriptive English title gets null for both.\n"
-        + "- Do not translate a named dish word by word. Never return both \"a\" and \"s\"."
+        + "\n\nEnrich this recipe with key ingredients (1-3), cuisines, methods, courses, residual keywords, and summary (s).\n"
+        + "- Apply the title descriptor decision exactly: a literal native-language description gets its English translation in \"s\"; a named cultural dish or opaque title gets a food-first \"s\"; a self-descriptive English title gets null.\n"
+        + "- Do not translate a named dish word by word."
     )
     return system, user
 
