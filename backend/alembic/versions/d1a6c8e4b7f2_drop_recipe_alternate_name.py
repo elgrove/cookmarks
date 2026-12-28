@@ -92,6 +92,20 @@ _OLD_TRIGGERS = {
 }
 
 
+# SQLite's trim() strips only spaces by default. These are tab, newline, carriage return, space.
+_BLANK = "char(9, 10, 13, 32)"
+
+
+def _begin() -> None:
+    """Open a transaction, so that a failed run leaves the database as it was.
+
+    The sqlite3 driver opens one only at the first INSERT, UPDATE or DELETE, so DDL before
+    that would commit at once.
+    """
+    if not op.get_bind().connection.driver_connection.in_transaction:
+        op.execute("BEGIN")
+
+
 def upgrade() -> None:
     """Keep any alternate name as the summary, then drop the column.
 
@@ -99,11 +113,13 @@ def upgrade() -> None:
     DROP COLUMN, not a batch rebuild, because dropping the old ``recipes`` table would
     cascade to the tables that refer to it.
     """
+    _begin()
     for statement in drop_statements():
         op.execute(statement)
     op.execute(
         "UPDATE recipes SET summary = alternate_name "
-        "WHERE trim(coalesce(summary, '')) = '' AND trim(coalesce(alternate_name, '')) <> ''"
+        f"WHERE trim(coalesce(summary, ''), {_BLANK}) = '' "
+        f"AND trim(coalesce(alternate_name, ''), {_BLANK}) <> ''"
     )
     op.execute("ALTER TABLE recipes DROP COLUMN alternate_name")
     for statement in [*index_statements(), backfill_statement()]:
@@ -112,6 +128,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Add the column back, empty, and rebuild the search index with it."""
+    _begin()
     for statement in drop_statements():
         op.execute(statement)
     op.add_column("recipes", sa.Column("alternate_name", sa.String(length=500), nullable=True))
