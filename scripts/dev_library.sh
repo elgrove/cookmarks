@@ -3,17 +3,17 @@
 # Build (or reset) the dev Calibre library — a three-book copy of the real one.
 #
 # Dev must never write to the prod library, but ingest experiments need a library
-# that can be written to and thrown away. This clones the prod library and prunes
-# the clone to the eval books, so `calibre_id`s and paths survive exactly and
-# backend/evals/eval.toml still resolves its EPUBs.
+# that can be written to and thrown away. This clones the eval books out of the
+# prod library and prunes the rest from the database, so `calibre_id`s and paths survive
+# exactly and backend/evals/eval.toml still resolves its EPUBs.
 #
 #   scripts/dev_library.sh [--source PATH] [--dest PATH]
 #
 # Re-run it any time to reset the dev library to those three books.
 #
-# The clone is made with hardlinks, so it costs seconds and almost no disk. Only
-# metadata.db is a real copy — calibredb writes to it, and a shared inode would
-# reach back into the prod library.
+# The books are hardlinks, so the clone costs seconds and almost no disk. metadata.db and
+# .calnotes are real copies: Calibre writes to them, and a shared inode would reach back
+# into the prod library.
 set -euo pipefail
 
 SOURCE=${COOKMARKS_PROD_LIBRARY:-/home/aaron/docker/cookmarks/library}
@@ -38,14 +38,21 @@ command -v calibredb >/dev/null || {
 }
 [ -f "$SOURCE/metadata.db" ] || { echo "no Calibre library at $SOURCE" >&2; exit 1; }
 
-echo "Cloning $SOURCE -> $DEST"
+echo "Cloning ${KEEP_IDS// /, } from $SOURCE -> $DEST"
 rm -rf "$DEST"
-mkdir -p "$(dirname "$DEST")"
-cp -al "$SOURCE" "$DEST" 2>/dev/null || cp -a "$SOURCE" "$DEST"
-rm -f "$DEST/metadata.db" "$DEST/metadata_db_prefs_backup.json" "$DEST/full-text-search.db"
+mkdir -p "$DEST"
 cp "$SOURCE/metadata.db" "$DEST/metadata.db"
-[ -f "$SOURCE/metadata_db_prefs_backup.json" ] &&
-	cp "$SOURCE/metadata_db_prefs_backup.json" "$DEST/metadata_db_prefs_backup.json"
+for extra in metadata_db_prefs_backup.json .calnotes; do
+	[ ! -e "$SOURCE/$extra" ] || cp -a "$SOURCE/$extra" "$DEST/$extra"
+done
+sqlite3 -readonly "$SOURCE/metadata.db" "SELECT path FROM books WHERE id IN (${KEEP_IDS// /,});" |
+	while read -r book; do
+		mkdir -p "$DEST/$book"
+		# Linux refuses hardlinks to another user's files, and root owns the books that the
+		# container added. Copy such a book instead.
+		cp -al "$SOURCE/$book/." "$DEST/$book/" 2>/dev/null ||
+			cp -a --remove-destination "$SOURCE/$book/." "$DEST/$book/"
+	done
 
 # Calibre's search takes no comma list of ids, and a bad query exits non-zero — which
 # once made this prune a silent no-op. Build the disjunction, and let a failure stop us.
@@ -66,18 +73,6 @@ if [ -n "$victims" ]; then
 		calibredb remove --permanent --with-library "$DEST" "$chunk" >/dev/null
 	done
 fi
-
-# calibredb deletes rows synchronously but files in a background thread it does not
-# wait for, so directories outlive their books. Clear whatever it left behind.
-sqlite3 -readonly "$DEST/metadata.db" 'SELECT path FROM books;' | sort > /tmp/dev-library-keep.$$
-(cd "$DEST" && find . -mindepth 2 -maxdepth 2 -type d -printf '%P\n') | sort > /tmp/dev-library-have.$$
-comm -13 /tmp/dev-library-keep.$$ /tmp/dev-library-have.$$ | while read -r stale; do
-	rm -rf "${DEST:?}/$stale"
-done
-rm -f /tmp/dev-library-keep.$$ /tmp/dev-library-have.$$
-# The library is mirrored from a Mac, so .DS_Store files keep emptied author folders alive.
-find "$DEST" -name .DS_Store -delete
-find "$DEST" -mindepth 1 -maxdepth 2 -type d -empty -delete
 
 left=$(sqlite3 -readonly "$DEST/metadata.db" 'SELECT count(*) FROM books;')
 wanted=$(echo "$KEEP_IDS" | wc -w)
