@@ -17,9 +17,11 @@
 set -euo pipefail
 
 SOURCE=${COOKMARKS_PROD_LIBRARY:-/home/aaron/docker/cookmarks/library}
-# Deliberately outside ~/books: that tree is a Syncthing folder, and a library the dev
-# stack writes to has no business being mirrored anywhere.
-DEST=${COOKMARKS_DEV_LIBRARY:-$HOME/cookmarks-dev-library}
+# .scratch/ of the main checkout, whichever worktree this runs from: all worktrees share
+# one library, and removing a worktree leaves it alone. It must not be mirrored by file
+# sync, so a synced checkout needs .scratch in its sync ignore list.
+GIT_DIR_COMMON=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --path-format=absolute --git-common-dir)
+DEST=${COOKMARKS_DEV_LIBRARY:-$(dirname "$GIT_DIR_COMMON")/.scratch/dev-library}
 KEEP_IDS=${COOKMARKS_DEV_LIBRARY_IDS:-"751 502 227"}   # craveable · curry-guy · nothing-fancy
 
 while [ $# -gt 0 ]; do
