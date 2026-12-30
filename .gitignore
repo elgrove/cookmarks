@@ -37,6 +37,9 @@ docs/screenshots/
 .claude/*
 !.claude/skills
 
+# Working files: book files, database copies and other local data, never committed.
+/.scratch/
+
 # Agent / design artefacts — kept locally, never committed.
 DESIGN.md
 design/
