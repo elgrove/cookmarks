@@ -144,5 +144,4 @@ uv run python -m scripts.import_v1_data --source <path-to-v1-django-db.sqlite3>
 ```
 
 See `backend/scripts/import_v1_data.py` for the table mapping. The v1 prod DB
-backups from the cutover are at `~/cookmarks-v1-db-backup/` and
-`~/docker/cookmarks/data/db.sqlite3.v1-*`.
+backups from the cutover are at `~/docker/cookmarks/data/db.sqlite3.v1-*`.
