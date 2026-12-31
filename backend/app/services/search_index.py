@@ -161,17 +161,24 @@ def reindex_all(session: Session) -> int:
     return int(session.scalar(text("SELECT count(*) FROM recipe_search")) or 0)
 
 
+# One food with two proper names, by cuisine: daikon in East Asian cooking, mooli in South
+# Asian. A search for either finds both. Other foods have one standard British name.
+_SAME_FOOD = {"daikon": "mooli", "mooli": "daikon"}
+
+
 def match_query(terms: Sequence[str]) -> str:
     """Turn already-folded terms into an FTS5 MATCH expression.
 
     Each term is quoted (so punctuation can't be read as FTS syntax) and suffixed
     with ``*`` for prefix matching, then AND-ed: every term must appear. A term that
-    arrived as a quoted phrase keeps its spaces and matches as a phrase prefix.
+    arrived as a quoted phrase keeps its spaces and matches as a phrase prefix. A term
+    in ``_SAME_FOOD`` matches under either name.
     """
     parts = []
     for term in terms:
         if not term:
             continue
         escaped = term.replace('"', '""')
-        parts.append(f'"{escaped}"*')
+        other = _SAME_FOOD.get(term)
+        parts.append(f'("{escaped}"* OR "{other}"*)' if other else f'"{escaped}"*')
     return " AND ".join(parts)
