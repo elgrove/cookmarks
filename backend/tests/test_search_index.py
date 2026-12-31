@@ -103,6 +103,19 @@ def test_match_query_quotes_terms_and_escapes_quotes() -> None:
     assert match_query([]) == ""
 
 
+def test_daikon_and_mooli_find_each_other(client: TestClient, session: Session) -> None:
+    for name, line in (("Recipe 1", "200g daikon, grated"), ("Recipe 2", "1 mooli, peeled")):
+        recipe = session.scalars(select(Recipe).where(Recipe.name == name)).one()
+        recipe.ingredients = [RecipeIngredient(position=0, text=line)]
+    session.commit()
+
+    for query in ("daikon", "mooli", "Mooli"):
+        found = {r["name"] for r in _search(client, query)["items"]}
+        assert found == {"Recipe 1", "Recipe 2"}
+    # Still narrowed by the other terms.
+    assert [r["name"] for r in _search(client, "mooli grated")["items"]] == ["Recipe 1"]
+
+
 def test_reindex_all_rebuilds_from_source(client: TestClient, session: Session) -> None:
     session.execute(text("DELETE FROM recipe_search"))
     session.commit()
